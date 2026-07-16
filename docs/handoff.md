@@ -11,18 +11,20 @@ Panely `v0.7.0` is released. Start from clean `main` and read `docs/goal.md`, `d
 - PR #4 fixed annotated-tag validation after GitHub checkout dereferencing.
 - Annotated `v0.7.0` targets merge commit `6ecfa5b`; the GitHub Release create and update paths both succeeded.
 - Draft PR #1 and `codex/durable-workflow-kit` remain open and untouched.
+- The local Codex CLI is upgraded to `0.144.5`; the `codex-auto` doctor probe responds successfully.
 
 ## DONE
 
 - Claude `opus`, Codex `auto`, Gemini `pro`, and Grok `grok-build` float at runtime; explicit choices remain pinned.
 - Requested and CLI-reported model identities are stored separately.
 - Grok execution, health, disclosure, mocks, tests, docs, CI, release automation, repository settings, and cleanup are complete.
+- CI and release workflows use the official Node 24-compatible `actions/checkout@v7` and `actions/setup-node@v7` majors.
 
 ## NEXT
 
 - Treat `CHANGELOG.md` `[Unreleased]` as the source for the next milestone.
 - Review draft PR #1 independently; do not infer that this release approved or superseded it.
-- Upgrade local Codex or authenticate Gemini if their current doctor failures need to be cleared on this machine.
+- Authenticate Gemini later if its current doctor failure needs to be cleared on this machine; no authentication was attempted during the maintenance cleanup.
 
 ## KEY FILES
 
