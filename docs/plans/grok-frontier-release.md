@@ -1,6 +1,6 @@
 # Panely Four-Frontier Provider Release
 
-**Status:** implementation verified; final review and publication in progress
+**Status:** complete and released
 **Created:** 2026-07-15
 **Live status and evidence:** `specs/panely-four-frontier-provider-release.html`
 **Candidate version:** `v0.7.0`
