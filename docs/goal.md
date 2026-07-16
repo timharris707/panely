@@ -1,12 +1,12 @@
 # Goal
 
-**Status:** active
+**Status:** complete
 **Created:** 2026-07-15
-**Updated:** 2026-07-15
+**Updated:** 2026-07-16
 **Repo:** repository root
 **Branch:** `codex/grok-frontier-providers`
 **Validation gate:** `npm run verify`
-**Active plan:** `specs/panely-four-frontier-provider-release.html`
+**Completed plan:** `specs/panely-four-frontier-provider-release.html`
 
 ## Objective
 
@@ -22,4 +22,4 @@ Bring Panely to feature and release-discipline parity with the advisory-board v1
 
 ## Current Validation Gate
 
-The run is complete only after focused tests, `npm run verify`, adversarial final-diff review, green GitHub checks, merged PR, annotated tag, verified GitHub Release, repository-setting verification, and safe worktree/branch cleanup.
+Completed on 2026-07-16 with green local and GitHub gates, merged PRs #3 and #4, annotated `v0.7.0`, two successful release runs (create and update), verified repository protection/metadata, and safe checkout cleanup.
