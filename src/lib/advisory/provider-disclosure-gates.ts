@@ -1,8 +1,9 @@
 import { buildProviderDisclosure, type SourceKind } from "./provider-disclosure.ts";
+import { DEFAULT_PROVIDER_MODEL_ID } from "../ai/providers.ts";
 
 function selectedModelIds(defaultModel: unknown, overrides: unknown) {
   const ids = new Set<string>();
-  ids.add(typeof defaultModel === "string" && defaultModel ? defaultModel : "claude-sonnet");
+  ids.add(typeof defaultModel === "string" && defaultModel ? defaultModel : DEFAULT_PROVIDER_MODEL_ID);
   if (overrides && typeof overrides === "object" && !Array.isArray(overrides)) {
     for (const value of Object.values(overrides)) {
       if (typeof value === "string" && value) ids.add(value);
@@ -24,7 +25,7 @@ export function validateSessionPlanProviderDisclosure(body: Record<string, unkno
     attachedFileCount: Number(body?.attachedFileCount || 0),
     localProjectFileCount: Number(body?.localProjectFileCount || 0),
     sourceKinds: sourceKindsFromValue(body?.sourceKinds),
-    planningModelIds: [String(body?.modelId || "claude-sonnet")],
+    planningModelIds: [String(body?.modelId || DEFAULT_PROVIDER_MODEL_ID)],
     modelIds: [],
   });
   const providerDisclosure = body?.providerDisclosure;
@@ -49,7 +50,7 @@ export function buildSessionProviderDisclosureForRequest(body: Record<string, un
     attachedFileCount: body.referenceContext ? 1 : 0,
     localProjectFileCount: Number(body.localProjectFileCount || 0),
     sourceKinds: sourceKindsFromValue(body.sourceKinds),
-    planningModelIds: ["claude-sonnet"],
+    planningModelIds: [DEFAULT_PROVIDER_MODEL_ID],
     modelIds: selectedModelIds(body.model, body.agentModelOverrides),
   });
   const providerDisclosure = body.providerDisclosure;

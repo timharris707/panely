@@ -6,7 +6,15 @@ Panely follows sparse milestone releases. GitHub Releases are created from semve
 
 ## [Unreleased]
 
-- Keep upcoming milestone changes here until the release PR renames this section to `## [vX.Y.Z] - YYYY-MM-DD - Milestone name`.
+- Keep upcoming milestone changes here until the release PR adds a versioned section below.
+
+## [v0.7.0] - 2026-07-15 - Frontier Provider Parity
+
+- Added Grok as a fourth default frontier provider alongside Claude, Codex, and Gemini, including provider health checks, safe execution controls, documentation, mocks, and test coverage.
+- Changed default provider model choices to maintained frontier selectors while preserving explicit model overrides as pinned choices.
+- Added requested-selector and CLI-reported model provenance so sessions show both user intent and the model actually used.
+- Improved unavailable and unauthenticated provider reporting across preflight and doctor flows.
+- Added pull-request and `main` CI plus strict, changelog-driven, rerunnable release automation for annotated SemVer tags.
 
 ## [v0.6.0] - 2026-06-25 - Local Project Debug Board
 

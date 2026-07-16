@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import type { AdvisorySession, CustomAgent } from "@/types/advisory";
 import { MODELS, PACING_OPTIONS } from "./constants";
-import { PROVIDERS, type ProviderModel } from "@/lib/ai/providers";
+import { DEFAULT_PROVIDER_MODEL_ID, PROVIDERS, type ProviderModel } from "@/lib/ai/providers";
 import { supportedThinkingLevels } from "@/lib/ai/thinking-levels";
 import { buildProviderDisclosure } from "@/lib/advisory/provider-disclosure";
 import { inferAdvisoryIntent, type AdvisoryIntent } from "@/lib/advisory/session-intent";
@@ -331,7 +331,7 @@ export default function LaunchWizard({ onClose, onLaunch }: LaunchWizardProps) {
     attachedFileCount: attachedFiles.length,
     localProjectFileCount: projectContext?.selectedFiles.length ?? 0,
     sourceKinds: projectContext ? ["local-project"] : undefined,
-    planningModelIds: ["claude-sonnet"],
+    planningModelIds: [DEFAULT_PROVIDER_MODEL_ID],
     modelIds: selectedModelIds,
   });
   const mustAcceptDisclosure = providerDisclosure.requiresConsent && !providerDisclosureAccepted;
@@ -400,7 +400,7 @@ export default function LaunchWizard({ onClose, onLaunch }: LaunchWizardProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           topic: cleanTopic,
-          modelId: "claude-sonnet",
+          modelId: DEFAULT_PROVIDER_MODEL_ID,
           attachedFileCount: attachedFiles.length,
           localProjectFileCount: projectContext?.selectedFiles.length ?? 0,
           sourceKinds: projectContext ? ["local-project"] : undefined,
@@ -429,7 +429,7 @@ export default function LaunchWizard({ onClose, onLaunch }: LaunchWizardProps) {
         name: String(advisor.name || `Advisor ${index + 1}`).slice(0, 36),
         role: String(advisor.role || "Topic reviewer").slice(0, 90),
         purpose: String(advisor.purpose || "Reviews the topic from a useful angle.").slice(0, 220),
-        modelId: responseAvailableModelSet.has(String(advisor.modelId)) ? String(advisor.modelId) : responseAvailableModelIds[0] ?? "claude-sonnet",
+        modelId: responseAvailableModelSet.has(String(advisor.modelId)) ? String(advisor.modelId) : responseAvailableModelIds[0] ?? DEFAULT_PROVIDER_MODEL_ID,
         thinkingLevel: (advisor.thinkingLevel || "high") as ThinkingLevel,
         stance: String(advisor.stance || "balanced").slice(0, 60),
       }, localModels));
@@ -570,7 +570,7 @@ export default function LaunchWizard({ onClose, onLaunch }: LaunchWizardProps) {
           topic: cleanTopic,
           mode: plan.mode,
           agents,
-          model: plan.lenses[0]?.modelId ?? "claude-sonnet",
+          model: plan.lenses[0]?.modelId ?? DEFAULT_PROVIDER_MODEL_ID,
           rounds,
           pacing,
           responseLength,

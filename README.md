@@ -162,7 +162,7 @@ Release rules:
 - Releases are created only when a semver tag like `v0.5.0` is pushed.
 - Release tags should point to a merged, green `main` commit.
 - Release notes come from the matching `CHANGELOG.md` section first.
-- If the matching changelog section is missing, the workflow falls back to GitHub-generated notes.
+- The matching changelog section is required; missing, empty, or duplicate sections fail safely.
 - Pre-`v1.0.0`, minor versions track milestones, such as `v0.5.0` for M5.
 - Patch versions are for fixes within a released milestone.
 - `v1.0.0` is reserved for an explicit production-ready call.
@@ -215,12 +215,28 @@ Panely is designed to work best when these CLIs are installed and authenticated 
 - `claude`
 - `codex`
 - `gemini`
+- `grok` from xAI's official `@xai-official/grok` package
 
 The app detects available local tools and routes advisor calls through configured provider/model mappings.
+
+The four default choices float on provider-maintained frontier selectors:
+
+| Provider | Selector | Runtime behavior |
+| --- | --- | --- |
+| Claude | `opus` | Claude resolves its maintained Opus frontier. |
+| Codex | `auto` | Panely omits an exact model flag and records the model Codex reports. |
+| Gemini | `pro` | Gemini resolves its maintained Pro frontier. |
+| Grok | `grok-build` | Panely uses the official CLI's maintained default and records its concrete `modelUsage` result. |
+
+Exact model entries remain pinned choices. Provenance records the requested selector or pin separately from the concrete model reported by the CLI; when a CLI does not report one, Panely says so instead of guessing.
+
+Before offering a model, Panely checks the CLI and runs a safe selector-aware probe. Missing login, an outdated CLI, an unavailable selector, rate limits, and runtime failures stay unavailable with a specific preflight error. For Grok, run `grok login` and verify with `grok models`; Panely never prints credentials or tokens.
 
 ## Security Notes
 
 Panely is intended to keep project data local by default. Do not commit local `.env` files, SQLite databases, generated exports, or private source packets.
+
+Local CLI calls send selected prompts and source material to the selected provider: Anthropic, OpenAI, Google, or xAI. Grok runs use an isolated temporary CLI home, empty tool access, plan permissions, a read-only sandbox, no memory or subagents, and disabled web search so unrelated user MCP/plugin configuration is not inherited.
 
 The repository ignores common local secret and data paths, including:
 

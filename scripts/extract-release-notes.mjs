@@ -20,38 +20,41 @@ function parseArgs(argv) {
   return args;
 }
 
-function appendGithubOutput(path, found) {
-  if (!path) return;
-  fs.appendFileSync(path, `found=${found ? "true" : "false"}\n`);
-}
-
 export function extractReleaseNotes({ tag, changelogPath = "CHANGELOG.md" }) {
   if (!/^v\d+\.\d+\.\d+$/.test(tag || "")) {
     throw new Error(`Release tag must use semver format vX.Y.Z. Got: ${tag || "(missing)"}`);
   }
-  if (!fs.existsSync(changelogPath)) return null;
+  if (!fs.existsSync(changelogPath)) {
+    throw new Error(`Changelog not found: ${changelogPath}`);
+  }
 
   const lines = fs.readFileSync(changelogPath, "utf8").split(/\r?\n/);
   const escapedTag = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const headingPattern = new RegExp(`^## \\[${escapedTag}\\](?:\\s|$)`);
-  const start = lines.findIndex((line) => headingPattern.test(line));
-  if (start === -1) return null;
+  const matches = lines
+    .map((line, index) => (headingPattern.test(line) ? index : -1))
+    .filter((index) => index !== -1);
+  if (matches.length !== 1) {
+    throw new Error(`Expected exactly one changelog section for ${tag}; found ${matches.length}.`);
+  }
+  const [start] = matches;
 
   const endOffset = lines.slice(start + 1).findIndex((line) => /^## \[/.test(line));
   const end = endOffset === -1 ? lines.length : start + 1 + endOffset;
   const section = lines.slice(start + 1, end).join("\n").trim();
-  return section || null;
+  if (!section) {
+    throw new Error(`Changelog section for ${tag} is empty.`);
+  }
+  return section;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = parseArgs(process.argv);
   try {
     const notes = extractReleaseNotes({ tag: args.tag, changelogPath: args.changelog });
-    appendGithubOutput(args.githubOutput, Boolean(notes));
-    if (notes) {
-      fs.writeFileSync(args.output, `${notes}\n`);
-      process.stdout.write(`${args.output}\n`);
-    }
+    fs.writeFileSync(args.output, `${notes}\n`);
+    if (args.githubOutput) fs.appendFileSync(args.githubOutput, "found=true\n");
+    process.stdout.write(`${args.output}\n`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(2);

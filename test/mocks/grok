@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+
+if [ "${1:-}" = "version" ] || [ "${1:-}" = "--version" ]; then
+  echo "grok ${MOCK_GROK_VERSION:-0.2.101}"
+  exit 0
+fi
+
+if [ "${1:-}" = "models" ]; then
+  if [ "${MOCK_GROK_MODE:-go}" = "auth" ]; then
+    echo "Authentication required. Run grok login." >&2
+    exit 1
+  fi
+  printf 'You are logged in with grok.com.\n\nDefault model: grok-4.5\n'
+  exit 0
+fi
+
+if [ -n "${MOCK_ARGV_LOG:-}" ]; then
+  printf '%s\n' "$*" >> "$MOCK_ARGV_LOG"
+fi
+
+case "${MOCK_GROK_MODE:-go}" in
+  auth)
+    echo "Authentication required. Run grok login." >&2
+    exit 1
+    ;;
+  upgrade)
+    echo "This model requires a newer version of Grok. Please upgrade the CLI." >&2
+    exit 1
+    ;;
+  noisy)
+    echo "MCP config at /${USER_ROOT:-workspace}/private/config.toml XAI_API_KEY=xai-example-secret-value" >&2
+    ;;
+esac
+
+printf '{"text":"ready","modelUsage":{"grok-4.5":{"modelCalls":1}}}\n'

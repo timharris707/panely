@@ -5,6 +5,7 @@ import { Loader2, Focus } from "lucide-react";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { getAgentByAnyId } from "@/config/agents";
 import { MODELS } from "./constants";
+import { DEFAULT_PROVIDER_MODEL_ID } from "@/lib/ai/providers";
 
 interface DeepDiveModalProps {
   agent: { id: string; name: string; emoji: string; role: string };
@@ -14,7 +15,7 @@ interface DeepDiveModalProps {
 
 export default function DeepDiveModal({ agent, onClose, onLaunch }: DeepDiveModalProps) {
   const [topic, setTopic] = useState("");
-  const [model, setModel] = useState("claude-sonnet");
+  const [model, setModel] = useState(DEFAULT_PROVIDER_MODEL_ID);
   const [launching, setLaunching] = useState(false);
 
   const handleLaunch = async () => {

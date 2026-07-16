@@ -20,6 +20,7 @@ export function supportedThinkingLevels(
   if (model.localCli === "claude") return fallbackCliThinkingCapability("claude").supportedThinkingLevels;
   if (model.localCli === "codex") return fallbackCliThinkingCapability("codex").supportedThinkingLevels;
   if (model.localCli === "gemini") return [];
+  if (model.localCli === "grok") return fallbackCliThinkingCapability("grok").supportedThinkingLevels;
   return model.thinkingLevels ?? [];
 }
 

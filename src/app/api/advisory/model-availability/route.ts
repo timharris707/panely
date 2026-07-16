@@ -10,6 +10,7 @@ export async function GET(request: Request) {
   const tools = detectLocalCliTools({ force: forceProbe });
   const models = PROVIDERS.map((model) => {
     const toolStatus = model.localCli ? tools[model.localCli] : undefined;
+    const probe = probeModelHealth(model.id, { force: forceProbe, largeContext });
     return {
       id: model.id,
       name: model.name,
@@ -17,7 +18,8 @@ export async function GET(request: Request) {
       model: model.model,
       localCli: model.localCli,
       source: model.localCli ? `Local ${model.localCli} CLI` : "Not configured",
-      available: model.localCli ? Boolean(toolStatus?.available) : false,
+      available: Boolean(model.localCli && toolStatus?.available && probe.ok),
+      authStatus: toolStatus?.authStatus,
       cliPath: toolStatus?.path,
       cliVersion: toolStatus?.version,
       intent: model.intent,
@@ -32,7 +34,7 @@ export async function GET(request: Request) {
       thinkingCapabilityCheckedAt: toolStatus?.capabilityCheckedAt,
       thinkingCapabilitySchemaVersion: toolStatus?.capabilitySchemaVersion,
       intendedUse: model.intendedUse,
-      probe: probeModelHealth(model.id, { force: forceProbe, largeContext }),
+      probe,
     };
   });
   return NextResponse.json({ tools, models, routing: "local-cli-only" });

@@ -3,7 +3,7 @@ import path from "path";
 import { sessionFileStore as fs } from "@/lib/advisory-session-store";
 import { AGENT_CONFIGS } from "@/config/agents";
 import { spawnAdvisoryAgentWithRetry, type SpawnAdvisoryAgentResult } from "@/lib/advisory-agent";
-import { getProviderModelById, PROVIDERS, resolveProviderModelId } from "@/lib/ai/providers";
+import { DEFAULT_PROVIDER_MODEL_ID, findProviderModelById, getProviderModelById, PROVIDERS, resolveProviderModelId } from "@/lib/ai/providers";
 import { classifyProviderError } from "@/lib/ai/provider-errors";
 import { finishRunAttempt, startRunAttempt, type RunAttemptStartInput } from "@/lib/advisory-run-telemetry";
 import {
@@ -219,7 +219,7 @@ const PERSONA_CONTENT: Record<string, string> = {
 
 // ─── Default fallback model ───────────────────────────────────────────────────
 
-const INFERENCE_MODEL = "claude-sonnet";
+const INFERENCE_MODEL = DEFAULT_PROVIDER_MODEL_ID;
 
 // ─── Resolve model from session config ───────────────────────────────────────
 
@@ -229,6 +229,7 @@ function resolveModel(sessionModel?: string): { model: string; thinking?: boolea
   if (sessionModel.endsWith(":thinking")) {
     return { model: resolveModel(sessionModel.replace(":thinking", "")).model, thinking: true };
   }
+  if (findProviderModelById(sessionModel)) return { model: sessionModel };
   if (sessionModel.includes("opus")) return { model: "claude-opus" };
   if (sessionModel.includes("sonnet")) return { model: "claude-sonnet" };
   if (sessionModel.includes("gpt-5")) return { model: "codex-frontier" };
@@ -1557,7 +1558,7 @@ async function runFormalBoard(
   const synthesisAgentId = "formal-board-clerk";
   const synthesisModelId = resolveModel(model).model;
   const debatingModels = new Set(agents.map((agentId) => modelComparisonKey(resolveModel(agentModelOverrides?.[agentId] || model).model)));
-  let synthesisNeutrality: "neutral-clerk" | "model-reused" = debatingModels.has(modelComparisonKey(synthesisModelId)) ? "model-reused" : "neutral-clerk";
+  const synthesisNeutrality: "neutral-clerk" | "model-reused" = debatingModels.has(modelComparisonKey(synthesisModelId)) ? "model-reused" : "neutral-clerk";
   const synthesisThinking = thinking ? "medium" : undefined;
   const synthesisAttemptId = beginAttempt(filePath, {
     phase: "formal-synthesis",
@@ -1591,7 +1592,8 @@ async function runFormalBoard(
     );
     synthesisText = result.text;
     synthesisModel = result.model;
-    synthesisNeutrality = debatingModels.has(modelComparisonKey(result.model)) ? "model-reused" : "neutral-clerk";
+    // Neutrality is based on the requested stable model selection. A CLI-reported
+    // concrete model may float over time and must not be resolved through fallback.
     synthesisDurationMs = completeAttempt(filePath, synthesisAttemptId, { status: "succeeded", modelSource: result.model })?.durationMs;
     updateRunStepRecord(filePath, synthesisStep?.id, (runStep) => completeRunStep({
       ...runStep,
