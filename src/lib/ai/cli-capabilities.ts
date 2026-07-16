@@ -1,5 +1,5 @@
 export type CliThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
-export type CliCapabilityCommand = "claude" | "codex" | "gemini" | "agy";
+export type CliCapabilityCommand = "claude" | "codex" | "gemini" | "grok" | "agy";
 export type CliContextWindowSource = "verified" | "configured" | "not-reported";
 
 export interface CliThinkingCapability {
@@ -95,6 +95,20 @@ export function fallbackCliThinkingCapability(command: CliCapabilityCommand, che
       contextWindowSource: "configured",
       contextEvidence: "configured: Panely local adapter default for Gemini long-context runs; not reported by the CLI.",
       contextNote: "Context window is a Panely adapter default because Gemini CLI did not expose a parseable context limit.",
+      capabilityCheckedAt: checkedAt,
+    };
+  }
+
+  if (command === "grok") {
+    return {
+      schemaVersion: CLI_CAPABILITY_SCHEMA_VERSION,
+      supportedThinkingLevels: ["high"],
+      thinkingEnforced: true,
+      thinkingEvidence: "verified adapter contract: official Grok CLI exposes --effort and Panely requests high.",
+      thinkingNote: "Grok frontier runs request the CLI's high reasoning effort.",
+      contextWindowSource: "not-reported",
+      contextEvidence: "not-reported: Grok CLI did not expose a stable context limit.",
+      contextNote: "Panely does not claim a Grok context window that the CLI did not report.",
       capabilityCheckedAt: checkedAt,
     };
   }

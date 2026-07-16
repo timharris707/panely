@@ -13,6 +13,7 @@ import { buildSourcePacket } from "@/lib/advisory/source-packet";
 import { buildLocalProjectStartSummary } from "@/lib/advisory/local-project-summary";
 import type { AdvisorySessionMode } from "@/types/advisory";
 import type { SourceKind } from "@/lib/advisory/provider-disclosure";
+import { DEFAULT_PROVIDER_MODEL_ID, findProviderModelById } from "@/lib/ai/providers";
 
 const DEFAULT_REFERENCE_CONTEXT_BUDGET_CHARS = 50_000;
 const MAX_REFERENCE_CONTEXT_BUDGET_CHARS = 1_000_000;
@@ -25,7 +26,7 @@ function resolveReferenceContextBudget(value: unknown) {
 
 function selectedModelIds(defaultModel: unknown, overrides: unknown) {
   const ids = new Set<string>();
-  ids.add(typeof defaultModel === "string" && defaultModel ? defaultModel : "claude-sonnet");
+  ids.add(typeof defaultModel === "string" && defaultModel ? defaultModel : DEFAULT_PROVIDER_MODEL_ID);
   if (overrides && typeof overrides === "object" && !Array.isArray(overrides)) {
     for (const value of Object.values(overrides)) {
       if (typeof value === "string" && value) ids.add(value);
@@ -90,6 +91,11 @@ export async function POST(req: NextRequest) {
     const sourceKinds = sourceKindsFromValue(body.sourceKinds);
     const localProjectFileCount = Math.max(0, Math.trunc(Number(body.localProjectFileCount || 0)));
     const localProjectSummary = buildLocalProjectStartSummary(sourceKinds, localProjectFileCount);
+    const requestedModelIds = selectedModelIds(model, agentModelOverrides);
+    const unknownModelIds = requestedModelIds.filter((modelId) => !findProviderModelById(modelId));
+    if (unknownModelIds.length) {
+      return NextResponse.json({ error: "Unknown model selection.", modelIds: unknownModelIds }, { status: 400 });
+    }
     const sessionDisclosure = buildSessionProviderDisclosureForRequest(body || {});
     const { disclosure } = sessionDisclosure;
     if (!sessionDisclosure.allowed) {
@@ -102,7 +108,7 @@ export async function POST(req: NextRequest) {
       );
     }
     const { probeSelectedModelHealth } = await import("@/lib/ai/model-health");
-    const modelHealth = probeSelectedModelHealth(selectedModelIds(model, agentModelOverrides));
+    const modelHealth = probeSelectedModelHealth(requestedModelIds);
     const unhealthyModels = summarizeUnhealthyModels(modelHealth);
     if (unhealthyModels.length > 0) {
       return NextResponse.json(
@@ -149,10 +155,10 @@ export async function POST(req: NextRequest) {
       : undefined;
 
     const startText = isCompetitive
-      ? `⚔️ **Competitive Ideation started.**\n\n**Topic:** ${topic}\n\n**Mode:** Competitive Ideation | **Model:** ${model || "claude-sonnet"}${localProjectSummary}\n\n**Competitors:** ${(agents || []).join(", ") || "TBD"}\n\n**Round 1 — PITCH:** Each agent pitches ${resolvedCompetitiveVoteMode === "top-ideas" ? "their top three improvement ideas" : "their boldest idea"}.\n**Round 2 — CRITIQUE:** Agents stress-test the ideas by name.\n**Round 3 — VOTE:** ${resolvedCompetitiveVoteMode === "top-ideas" ? `Each agent votes for the top ${resolvedCompetitiveTopCount} ideas overall.` : "Each agent votes for the best idea (not their own) with reasoning."}\n\nLet the competition begin...`
+      ? `⚔️ **Competitive Ideation started.**\n\n**Topic:** ${topic}\n\n**Mode:** Competitive Ideation | **Model:** ${model || DEFAULT_PROVIDER_MODEL_ID}${localProjectSummary}\n\n**Competitors:** ${(agents || []).join(", ") || "TBD"}\n\n**Round 1 — PITCH:** Each agent pitches ${resolvedCompetitiveVoteMode === "top-ideas" ? "their top three improvement ideas" : "their boldest idea"}.\n**Round 2 — CRITIQUE:** Agents stress-test the ideas by name.\n**Round 3 — VOTE:** ${resolvedCompetitiveVoteMode === "top-ideas" ? `Each agent votes for the top ${resolvedCompetitiveTopCount} ideas overall.` : "Each agent votes for the best idea (not their own) with reasoning."}\n\nLet the competition begin...`
       : isFormalBoard
-      ? `🧾 **Formal Board Review started.**\n\n**Topic:** ${topic}\n\n**Mode:** Formal Board Review | **Model:** ${model || "claude-sonnet"}${localProjectSummary}\n\n**Source packet SHA-256:** ${sourcePacket?.hash || "pending"}\n\n**Seats:** ${(agents || []).join(", ") || "TBD"}\n\n**Round 1 — INDEPENDENT REVIEW:** Each seat reviews the same source packet with prompt-level peer-output isolation.\n**Round 2 — REBUTTAL:** Seats receive the Round 1 packet and update or challenge the board.\n**Final — VERDICT:** Panely produces an advisory-board/verdict@1 artifact with evidence, judgment calls, couldn't-verify items, and dissent.\n\nStanding by for formal board inputs...`
-      : `🚀 **Session started.**\n\n**Topic:** ${topic}\n\n**Mode:** Roundtable | **Model:** ${model || "claude-sonnet"}${localProjectSummary}\n\n**Participants:** ${(agents || []).join(", ") || "TBD"}\n\nStanding by for agent inputs...`;
+      ? `🧾 **Formal Board Review started.**\n\n**Topic:** ${topic}\n\n**Mode:** Formal Board Review | **Model:** ${model || DEFAULT_PROVIDER_MODEL_ID}${localProjectSummary}\n\n**Source packet SHA-256:** ${sourcePacket?.hash || "pending"}\n\n**Seats:** ${(agents || []).join(", ") || "TBD"}\n\n**Round 1 — INDEPENDENT REVIEW:** Each seat reviews the same source packet with prompt-level peer-output isolation.\n**Round 2 — REBUTTAL:** Seats receive the Round 1 packet and update or challenge the board.\n**Final — VERDICT:** Panely produces an advisory-board/verdict@1 artifact with evidence, judgment calls, couldn't-verify items, and dissent.\n\nStanding by for formal board inputs...`
+      : `🚀 **Session started.**\n\n**Topic:** ${topic}\n\n**Mode:** Roundtable | **Model:** ${model || DEFAULT_PROVIDER_MODEL_ID}${localProjectSummary}\n\n**Participants:** ${(agents || []).join(", ") || "TBD"}\n\nStanding by for agent inputs...`;
 
     const session: AdvisorySessionRecord = {
       id,
@@ -162,7 +168,7 @@ export async function POST(req: NextRequest) {
       agents: agents || [],
       status: "active",
       createdAt: now,
-      model: model || "claude-sonnet",
+      model: model || DEFAULT_PROVIDER_MODEL_ID,
       personaOverlays: personaOverlays || [],
       personaOverlaysList: personaOverlaysList || undefined,
       aiPersonas: aiPersonas || undefined,

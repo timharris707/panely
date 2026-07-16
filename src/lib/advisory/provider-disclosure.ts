@@ -14,6 +14,7 @@ const PROVIDER_LABELS = {
   anthropic: "Anthropic / Claude",
   openai: "OpenAI / Codex",
   google: "Google / Gemini",
+  xai: "xAI / Grok",
 } as const;
 
 const PUBLIC_URL_HOSTS = new Set([

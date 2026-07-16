@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plan: Panely Four-Frontier Provider Release</title>
+<style>
+:root { --bg:#0d1015; --panel:#171b23; --ink:#f6f7fb; --muted:#a8b0c0; --cyan:#55d9ff; --violet:#9c88ff; --amber:#f2bd68; --coral:#ff7d70; --ok:#65d49b; --line:#303747; font-family:Inter,ui-sans-serif,system-ui,sans-serif; color-scheme:dark; }
+* { box-sizing:border-box; } body { margin:0; background:radial-gradient(circle at 50% 0,#1b2030,var(--bg) 42%); color:var(--ink); line-height:1.55; } main { width:min(1100px,calc(100% - 32px)); margin:40px auto 80px; }
+header,section,.phase { background:color-mix(in srgb,var(--panel) 94%,transparent); border:1px solid var(--line); border-radius:18px; padding:24px; margin:18px 0; box-shadow:0 18px 60px #0005; }
+h1 { font-size:clamp(2rem,5vw,4rem); line-height:1; margin:.2rem 0 1rem; } h2 { color:var(--cyan); } h3 { margin-top:0; } code { color:#d8e5ff; background:#0a0d12; border:1px solid #283042; border-radius:6px; padding:.12rem .35rem; } pre { overflow:auto; padding:16px; background:#090c11; border-radius:12px; } a { color:var(--cyan); }
+figure { margin:18px 0 8px; } figure img { width:100%; border-radius:16px; border:1px solid var(--line); } figcaption,.meta,.muted { color:var(--muted); font-size:.92rem; } .status { min-width:42px; display:inline-block; text-align:center; } .phase { border-left:4px solid var(--violet); } .phase:nth-child(3n+1) { border-left-color:var(--amber); } .phase:nth-child(3n+2) { border-left-color:var(--coral); } .checklist { list-style:none; padding:0; } .checklist li { margin:.65rem 0; } .loop { margin-top:18px; padding:12px 14px; border-radius:10px; background:#11241d; border:1px solid #285b44; } table { width:100%; border-collapse:collapse; } th,td { text-align:left; padding:10px; border-bottom:1px solid var(--line); vertical-align:top; } .tag { border:1px solid var(--line); border-radius:999px; padding:.1rem .5rem; font-size:.78rem; } .existing { color:var(--cyan); } .new { color:var(--ok); } details { margin:.7rem 0; } @media(max-width:700px){ main{width:min(100% - 18px,1100px);margin-top:12px} header,section,.phase{padding:16px} table{display:block;overflow:auto} }
+</style>
+</head>
+<body><main>
+<header>
+  <h1>Panely Four-Frontier Provider Release</h1>
+  <details class="meta" open><summary>Metadata</summary><dl>
+    <dt>created</dt><dd>2026-07-15T23:15:00-07:00</dd>
+    <dt>modified</dt><dd>2026-07-15T23:15:00-07:00, 2026-07-15T23:24:00-07:00, 2026-07-15T23:47:00-07:00</dd>
+    <dt>commits</dt><dd>pending</dd>
+    <dt>agent name</dt><dd>Codex / root</dd>
+    <dt>session id</dt><dd>019f6988-d956-7553-8f7b-95c12ac68b25</dd>
+    <dt>back refs</dt><dd>advisory-board v1.16.0, Panely v0.6.0, PR #1</dd>
+    <dt>forward refs</dt><dd>Panely v0.7.0 candidate, release PR pending</dd>
+  </dl></details>
+</header>
+<figure><img src="panely-four-frontier-provider-release/four-frontiers-hero.png" alt="Four frontier provider terminals converge into a verified Panely release"><figcaption>Four independently maintained frontier selectors, one safe local router, one verifiable release.</figcaption></figure>
+<section id="purpose"><h2>Purpose</h2><p>Ship xAI's official Grok CLI as Panely's fourth default frontier provider and make all default providers advance through vendor-maintained selectors without code releases, while retaining pinned choices and honest requested-versus-observed provenance.</p></section>
+<section id="problem"><h2>Problem</h2><p>Panely currently hard-codes exact Claude, Codex, and Gemini model IDs, has no xAI provider, reports the requested model as though it were independently observed, lacks pull-request CI and branch protection, and uses release creation that fails when rerun. The primary checkout is also stale and dirty on a long-lived draft-PR branch.</p></section>
+<section id="solution"><h2>Solution</h2><p>Separate a model's stable Panely identity from its runtime selector, add CLI-specific selector semantics and structured provenance extraction, extend every provider-facing surface to xAI, and publish the resulting product milestone through protected CI and idempotent changelog-driven release automation. Work occurs in a clean worktree based on current <code>origin/main</code>; unrelated checkout files and draft PR #1 remain preserved unless independently proven safe to merge or remove.</p></section>
+<section id="files" class="files"><h2>Relevant Files</h2>
+<h3>Existing Files</h3><ul>
+<li><span class="tag existing">existing</span> <code>src/lib/ai/providers.ts</code> — provider registry and selector semantics.</li>
+<li><span class="tag existing">existing</span> <code>src/lib/ai/router.ts</code> — safe CLI argv construction, execution, and model reporting.</li>
+<li><span class="tag existing">existing</span> <code>src/lib/ai/model-health.ts</code> — install/version/auth/model preflight and update support.</li>
+<li><span class="tag existing">existing</span> <code>src/lib/advisory/provenance.ts</code> — requested and observed model evidence.</li>
+<li><span class="tag existing">existing</span> <code>src/lib/advisory/provider-disclosure.ts</code> — provider egress disclosure.</li>
+<li><span class="tag existing">existing</span> <code>src/app/advisory/settings/page.tsx</code> and launch/planner surfaces — user-visible availability and defaults.</li>
+<li><span class="tag existing">existing</span> <code>.github/workflows/release.yml</code>, <code>CHANGELOG.md</code>, <code>README.md</code> — release and public truth.</li>
+</ul><h3>New Files</h3><ul>
+<li><span class="tag new">new</span> <code>.github/workflows/ci.yml</code> — PR and default-branch verification.</li>
+<li><span class="tag new">new</span> <code>src/lib/ai/cli-output.ts</code> — isolated structured-output/model-report parsers.</li>
+<li><span class="tag new">new</span> <code>test/mocks/grok</code> — deterministic official-CLI-shaped mock.</li>
+<li><span class="tag new">new</span> <code>RELEASING.md</code> — annotated, changelog-driven, rerunnable release instructions.</li>
+<li><span class="tag new">new</span> <code>docs/plans/grok-frontier-release.md</code> — durable canonical Markdown plan.</li>
+<li><span class="tag new">new</span> <code>specs/panely-four-frontier-provider-release.html</code> — live plan and evidence record.</li>
+</ul></section>
+<section id="phases"><h2>Implementation Phases</h2><p><strong>IMPORTANT:</strong> Execute in order. Status markers: <code>[]</code> idle · <code>[wip]</code> in progress · <code>[x]</code> complete · <code>[f]</code> failed.</p>
+<div class="phase"><h3><code class="status">[x]</code> Phase 1: Establish Truth and Approve the Plan</h3><p>Freeze the current GitHub, checkout, CLI, version, and release baseline before implementation.</p><ul class="checklist">
+<li><code class="status">[x]</code> Fetch remotes/tags; inspect branches, worktrees, PRs, releases, metadata, and protection.</li>
+<li><code class="status">[x]</code> Preserve the dirty original checkout and create clean <code>codex/grok-frontier-providers</code> from <code>origin/main</code>.</li>
+<li><code class="status">[x]</code> Verify Grok CLI version/auth/model inventory without printing credentials; record the <code>grok-build</code> literal-ID rejection.</li>
+<li><code class="status">[x]</code> Run an independent adversarial plan review across correctness, security/privacy, UX states, test blast radius, release ordering, and cleanup safety.</li>
+<li><code class="status">[x]</code> Revise the five surviving blockers and re-review until none remain.</li>
+</ul><div class="loop">🔁 <strong>Do not implement product code until the plan review is clean.</strong></div></div>
+<div class="phase"><h3><code class="status">[x]</code> Phase 2: Four Frontier Selectors and Safe Execution</h3><p>Add a selector/pin distinction and CLI-specific command policies without breaking persisted model IDs.</p><ul class="checklist">
+<li><code class="status">[x]</code> Add xAI/Grok types, registry entries, disclosure label, settings card, planner preferences, avatars/colors/copy, and default board visibility.</li>
+<li><code class="status">[x]</code> Add new stable frontier IDs <code>claude-frontier</code>, <code>codex-auto</code>, <code>gemini-frontier</code>, and <code>grok-frontier</code>. Keep legacy IDs mapped to their current exact pins so persisted sessions do not change meaning.</li>
+<li><code class="status">[x]</code> Float defaults at runtime: Claude <code>opus</code>, Codex <code>auto</code> (omit model flag), Gemini <code>pro</code>, Grok <code>grok-build</code> (omit literal model flag because current official CLI resolves the maintained default but rejects it as an ID).</li>
+<li><code class="status">[x]</code> Keep exact-model entries pinned, pass pins verbatim, reject unknown override IDs at API boundaries, and remove silent unknown-to-Claude fallback for explicit selections.</li>
+<li><code class="status">[x]</code> Invoke Grok with JSON output, high effort, empty tools, plan permission mode, read-only sandbox, no memory/subagents, disabled web tools, scoped cwd, closed stdin, and bounded output. Spawn with ephemeral <code>HOME</code>/<code>GROK_HOME</code> while pointing <code>GROK_AUTH_PATH</code> to existing auth (or preserving <code>XAI_API_KEY</code>) so user MCP/plugin config is not inherited.</li>
+<li><code class="status">[x]</code> Parse JSON/JSONL or CLI banner evidence per provider. Carry <code>requestedModelId</code>, <code>requestedSelector</code>, stable execution identity, response text, and optional <code>observedModel</code> through router output, advisory-agent results, attempts, events, run ledger, decision records, Formal Board comparisons, and exports. Never infer observation from configuration.</li>
+<li><code class="status">[x]</code> Preserve user-visible streaming as response text only; structured metadata must never stream into event content.</li>
+</ul><h4>Testing Strategy</h4><ul class="checklist"><li><code class="status">[x]</code> <code>npm test -- src/lib/ai/router.test.ts src/lib/advisory/provenance.test.ts</code> — argv, floating/pinned semantics, safe controls, and provenance.</li></ul><div class="loop">🔁 Fix and rerun until focused routing/provenance tests pass.</div></div>
+<div class="phase"><h3><code class="status">[x]</code> Phase 3: Health, Doctor, Mocks, and User States</h3><p>Make missing, stale, unauthenticated, upgrade-required, selector-unavailable, rate-limited, runtime-failed, and responding states explicit for all four defaults.</p><ul class="checklist">
+<li><code class="status">[x]</code> Add Grok package/version/update/install/auth detection and sanitized failure classification.</li>
+<li><code class="status">[x]</code> Define readiness as binary present + authentication confirmed by a safe command/probe + selector-aware probe succeeded. A binary alone is never “available.”</li>
+<li><code class="status">[x]</code> Add selector-aware probes for all four defaults; do not pass Codex <code>auto</code> or Grok <code>grok-build</code> as literal IDs, and classify the observed Codex “newer CLI required” failure as upgrade-required.</li>
+<li><code class="status">[x]</code> Add capability fallback for Grok high reasoning and truthful limitations.</li>
+<li><code class="status">[x]</code> Add deterministic CLI mocks and tests for signed-in, auth-required, missing, upgrade-required, selector-unavailable, rate-limit, model-reporting, noisy-stderr, and generic failures.</li>
+<li><code class="status">[x]</code> Discard noisy stderr on success. On failure, sanitize xAI/provider token shapes, bearer values, auth/config paths, general absolute paths, and bounded output before UI/cache/log surfaces.</li>
+<li><code class="status">[x]</code> Verify settings and launch surfaces exclude unready providers, keep healthy pins selectable, make Grok eligible for default boards, and disclose xAI egress.</li>
+<li><code class="status">[x]</code> Capture and embed the four-provider settings surface with responding, authentication, upgrade, and provider-runtime states at desktop and mobile widths.</li>
+</ul><h4>Testing Strategy</h4><ul class="checklist"><li><code class="status">[x]</code> <code>npm test -- src/lib/ai/model-health.test.ts src/lib/ai/cli-capabilities.test.ts src/lib/advisory/provider-disclosure.test.ts</code> — doctor, capabilities, and disclosures.</li></ul><div class="loop">🔁 No provider may appear runnable merely because its binary exists.</div></div>
+<div class="phase"><h3><code class="status">[x]</code> Phase 4: CI, Release Discipline, and Public Documentation</h3><p>Ship Panely <code>v0.7.0</code> as its own pre-1.0 product milestone.</p><ul class="checklist">
+<li><code class="status">[x]</code> Add least-privilege CI for pull requests and <code>main</code> with concurrency and <code>npm run verify</code>.</li>
+<li><code class="status">[x]</code> Harden release workflow: semver, annotated-tag, main-reachability, required unique changelog section, and idempotent create-or-update behavior. Remove the generated-notes fallback.</li>
+<li><code class="status">[x]</code> Keep a fresh <code>[Unreleased]</code>; add <code>v0.7.0</code> notes using the actual release date; document annotated-tag and safe rerun procedures.</li>
+<li><code class="status">[x]</code> Update README/provider docs with selector vs pin semantics, Grok requirements, egress/privacy, health troubleshooting, and provenance meaning.</li>
+<li><code class="status">[x]</code> Validate repository description, topics, homepage, default branch, and automatic merged-branch cleanup proposal.</li>
+</ul><h4>Testing Strategy</h4><ul class="checklist"><li><code class="status">[x]</code> <code>npm run verify</code> — complete project gate.</li><li><code class="status">[x]</code> release-policy tests — missing/duplicate changelog refusal, annotated tags, and create/update decisions.</li><li><code class="status">[x]</code> <code>git diff --check</code> — patch hygiene.</li></ul><div class="loop">🔁 Changelog lands before tag; no tag is created before the release commit is merged and green.</div></div>
+<div class="phase"><h3><code class="status">[wip]</code> Phase 5: Adversarial Review, PR, Merge, Release, and Cleanup</h3><p>Publish only the reviewed staged diff, then safely reconcile repository topology.</p><ul class="checklist">
+<li><code class="status">[x]</code> Run independent final review lenses and a skeptic pass; fix all surviving blockers and rerun affected gates.</li>
+<li><code class="status">[]</code> Stage intended files only, commit with review evidence, push, and open a PR.</li>
+<li><code class="status">[]</code> Wait for required checks, inspect failures, merge only when green, and verify the exact merge commit.</li>
+<li><code class="status">[]</code> This first PR is manually gated because protection does not yet exist. After merge, apply protection using the actual passing CI check name, auto-delete merged branches, and accurate metadata; re-read settings as proof.</li>
+<li><code class="status">[]</code> Create/push annotated <code>v0.7.0</code>, wait for release automation, verify notes/tag target/idempotent rerun behavior.</li>
+<li><code class="status">[]</code> Record before/after inventories of repositories, remotes, branches, worktrees, and directories. Prove and remove only the empty nested <code>Panely/Panely</code> directory below the primary checkout.</li>
+<li><code class="status">[]</code> Preserve draft PR #1 remotely. Move the three original untracked docs to a checksummed sibling preservation directory, switch the primary checkout to <code>main</code>, fast-forward to the verified release commit, then remove only the merged temporary worktree/local release branch. Do not delete the remote PR #1 branch.</li>
+</ul><div class="loop">🔁 Completion requires verified GitHub state, not only local success.</div></div>
+</section>
+<section id="validation"><h2>Global Validation Commands</h2><ul class="checklist">
+<li><code class="status">[x]</code> <code>npm run verify</code> — lint, tests, production build, typecheck, and publish safety.</li>
+<li><code class="status">[x]</code> <code>git diff --check</code> — whitespace and conflict-marker hygiene.</li>
+<li><code class="status">[]</code> <code>gh pr checks &lt;PR&gt; --watch</code> — GitHub CI evidence.</li>
+<li><code class="status">[]</code> <code>git cat-file -t v0.7.0</code> — annotated tag object.</li>
+<li><code class="status">[]</code> <code>gh release view v0.7.0</code> — generated release evidence.</li>
+</ul><div class="loop">🔁 <strong>The plan is incomplete until every applicable box is checked or explicitly marked [f] with a safe caveat.</strong></div></section>
+<section id="questionables"><h2>Questionables</h2>
+<details><summary>Why not pass <code>--model grok-build</code>?</summary><p>The authenticated official CLI 0.2.101 reports <code>grok-4.5</code> as its maintained default but rejects <code>grok-build</code> as a literal model ID. Panely will preserve <code>grok-build</code> as the requested selector, omit the literal flag for the floating default, and record the CLI-reported concrete model. Exact overrides continue to pass <code>--model</code>.</p></details>
+<details><summary>Why <code>v0.7.0</code>?</summary><p>The latest Panely tag is <code>v0.6.0</code>; project policy uses pre-1.0 minor versions for product milestones and reserves <code>v1.0.0</code> for an explicit production-ready decision. A new default provider plus selector/provenance semantics is a product milestone, not a patch.</p></details>
+<details><summary>What happens to draft PR #1 and the dirty original checkout?</summary><p>The remote branch and draft PR remain intact. The three untracked docs move to a checksummed sibling preservation directory before the canonical checkout is switched to current <code>main</code>. Only the merged release worktree/local branch and proven-empty duplicate directories are removed.</p></details>
+</section>
+<section id="notes"><h2>Notes</h2><table><thead><tr><th>Provider</th><th>Floating selector</th><th>Runtime command policy</th><th>Pinned behavior</th></tr></thead><tbody>
+<tr><td>Anthropic / Claude</td><td><code>claude-frontier</code> → <code>opus</code></td><td>Pass provider alias plus supported effort and no tools.</td><td>Legacy/exact IDs remain exact.</td></tr>
+<tr><td>OpenAI / Codex</td><td><code>codex-auto</code> → <code>auto</code></td><td>Omit <code>--model</code>; use read-only sandbox and high reasoning.</td><td><code>codex-frontier</code> remains its existing exact pin.</td></tr>
+<tr><td>Google / Gemini</td><td><code>gemini-frontier</code> → <code>pro</code></td><td>Pass maintained alias in plan approval mode.</td><td><code>gemini-pro</code>/<code>gemini-flash</code> remain exact pins.</td></tr>
+<tr><td>xAI / Grok</td><td><code>grok-frontier</code> → <code>grok-build</code></td><td>Omit invalid literal model ID; isolate user config and use official CLI maintained default with read-only/plan controls.</td><td>Future exact Grok entries pass <code>--model</code>.</td></tr>
+</tbody></table><p>Provenance contract: <code>requestedModel</code> is always the user's selector/pin; <code>observedModel</code> exists only when a CLI independently reports a concrete model. Absence is rendered as “not reported,” never silently filled from configuration.</p></section>
+<section id="ui-evidence"><h2>UI Evidence</h2><p>The settings surface presents all four official CLI providers, floating selectors, pins, authentication, and probe failures without treating binary presence as readiness. The current machine evidence intentionally includes healthy, unauthenticated, upgrade-required, and transient provider-runtime states.</p><figure><img src="panely-four-frontier-provider-release/model-settings-desktop.png" alt="Desktop Panely model settings showing four frontier providers and readiness states"><figcaption>Desktop verification at 1440 × 1000.</figcaption></figure><figure><img src="panely-four-frontier-provider-release/model-settings-mobile.png" alt="Mobile Panely model settings showing responsive provider cards"><figcaption>Mobile verification at 390 × 844.</figcaption></figure></section>
+<section id="amendments"><h2>Amendments</h2><details><summary>2026-07-15T23:24:00-07:00 — First adversarial review blockers incorporated</summary><p>Expanded end-to-end provenance propagation; added stable ID compatibility and invalid-override policy; added proven ephemeral-HOME Grok isolation and broader failure sanitization; generalized readiness/UX across all four providers with screenshot evidence; and made repository/release cleanup concrete, changelog-required, and non-destructive to PR #1.</p></details><details><summary>2026-07-15T23:27:00-07:00 — Plan approved</summary><p>The independent second pass found no surviving blocking findings. Phase 1 is complete and provider implementation has started.</p></details><details><summary>2026-07-15T23:47:00-07:00 — Implementation gate passed</summary><p>All 106 project tests, production build, typecheck, lint, publish-safety scan, six release-policy tests, and diff hygiene passed. Desktop and mobile settings evidence is embedded.</p></details><details open><summary>2026-07-16T00:02:00-07:00 — Final review approved</summary><p>The independent final review found and verified fixes for active pinned-model defaults and unsafe manual release-input interpolation. A second consumer sweep found the remaining deep-dive and opening-message defaults; those were centralized too. The final skeptic pass found no surviving blockers.</p></details></section>
+</main></body></html>

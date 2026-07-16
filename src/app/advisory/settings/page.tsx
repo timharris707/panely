@@ -30,7 +30,7 @@ type ToolStatus = {
   error?: string;
 };
 
-type LocalCliToolId = "claude" | "codex" | "gemini" | "agy";
+type LocalCliToolId = "claude" | "codex" | "gemini" | "grok" | "agy";
 
 type ToolUpdateResult = {
   tool: LocalCliToolId;
@@ -49,7 +49,8 @@ type ModelStatus = {
   name: string;
   provider: string;
   model: string;
-  localCli?: "claude" | "codex" | "gemini";
+  localCli?: "claude" | "codex" | "gemini" | "grok";
+  authStatus?: "signed-in" | "auth-required" | "unknown";
   source: string;
   available: boolean;
   cliPath?: string;
@@ -253,6 +254,7 @@ export default function AdvisorySettingsPage() {
               { id: "claude" as const, label: "Claude" },
               { id: "codex" as const, label: "Codex" },
               { id: "gemini" as const, label: "Gemini" },
+              { id: "grok" as const, label: "Grok" },
               { id: "agy" as const, label: "Antigravity" },
             ].map((tool) => {
               const toolId = tool.id;

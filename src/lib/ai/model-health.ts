@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import os from "os";
 import { spawnSync } from "child_process";
 import { getProviderModelById, PROVIDERS, type ProviderModel } from "./providers.ts";
 import { classifyProviderError, sanitizeProviderOutput, type ProviderErrorKind } from "./provider-errors.ts";
@@ -29,6 +30,10 @@ const CLI_PACKAGE_INFO = {
   gemini: {
     packageName: "@google/gemini-cli",
     updateCommand: "npm install -g @google/gemini-cli@latest",
+  },
+  grok: {
+    packageName: "@xai-official/grok",
+    updateCommand: "grok update",
   },
   agy: {
     packageName: undefined,
@@ -274,6 +279,14 @@ function detectAgyAuthStatus() {
   return "unknown" as const;
 }
 
+function detectGrokAuthStatus() {
+  const models = spawnSync("grok", ["models"], { encoding: "utf8", timeout: 5000, maxBuffer: 1024 * 1024 });
+  const output = sanitizeProviderOutput(`${models.stdout || ""}\n${models.stderr || ""}`);
+  if (models.status === 0 && /logged in|default model|available models/i.test(output)) return "signed-in" as const;
+  if (/log in|login|authentication|required|unauthorized/i.test(output)) return "auth-required" as const;
+  return "unknown" as const;
+}
+
 function detectThinkingCapability(command: LocalCliName, checkedAt: string) {
   if (command !== "claude") return fallbackCliThinkingCapability(command, checkedAt);
 
@@ -343,7 +356,7 @@ function buildToolStatus(command: LocalCliName, options: { force?: boolean } = {
   const install = resolveInstallMethod(command, cliPath);
   const latest = getLatestCliVersion(command, packageInfo.packageName, install);
   const isOutdated = latest.latestVersion ? isVersionOutdated(installedVersion, latest.latestVersion) : undefined;
-  const authStatus = command === "agy" ? detectAgyAuthStatus() : undefined;
+  const authStatus = command === "agy" ? detectAgyAuthStatus() : command === "grok" ? detectGrokAuthStatus() : undefined;
 
   return applyThinkingCapability({
     available: true,
@@ -378,8 +391,17 @@ export function buildProbeCommand(model: ProviderModel, options: { largeContext?
   if (model.localCli === "codex") {
     return {
       command: "codex",
-      args: ["exec", "--model", model.model, "--sandbox", "read-only", "--", probePrompt],
+      args: ["exec", ...(model.model === "auto" ? [] : ["--model", model.model]), "--sandbox", "read-only", "--", probePrompt],
       input: undefined,
+    };
+  }
+
+  if (model.localCli === "grok") {
+    return {
+      command: "grok",
+      args: ["--no-auto-update", "-p", probePrompt, "--effort", "high", "--output-format", "json", "--permission-mode", "plan", "--sandbox", "read-only", "--no-subagents", "--no-memory", "--disable-web-search", "--tools", "", "--cwd", process.cwd(), ...(model.model === "grok-build" ? [] : ["--model", model.model])],
+      input: undefined,
+      isolateGrokHome: true,
     };
   }
 
@@ -403,6 +425,7 @@ export function detectLocalCliTools(options: { force?: boolean } = {}) {
     claude: detectCli("claude", options),
     codex: detectCli("codex", options),
     gemini: detectCli("gemini", options),
+    grok: detectCli("grok", options),
     agy: detectCli("agy", options),
   };
 }
@@ -511,12 +534,27 @@ export function probeModelHealth(modelId: string, options: { force?: boolean; ti
     return result;
   }
 
-  const probe = spawnSync(command.command, command.args, {
-    input: command.input,
-    encoding: "utf8",
-    timeout: options.timeoutMs ?? (options.largeContext ? 60000 : 30000),
-    maxBuffer: 1024 * 1024,
-  });
+  const isolatedHome = "isolateGrokHome" in command && command.isolateGrokHome
+    ? fs.mkdtempSync(path.join(os.tmpdir(), "panely-grok-health-"))
+    : undefined;
+  const probe = (() => {
+    try {
+      return spawnSync(command.command, command.args, {
+        input: command.input,
+        env: isolatedHome ? {
+          ...process.env,
+          HOME: isolatedHome,
+          GROK_HOME: path.join(isolatedHome, ".grok"),
+          GROK_AUTH_PATH: process.env.GROK_AUTH_PATH || path.join(os.homedir(), ".grok", "auth.json"),
+        } : process.env,
+        encoding: "utf8",
+        timeout: options.timeoutMs ?? (options.largeContext ? 60000 : 30000),
+        maxBuffer: 1024 * 1024,
+      });
+    } finally {
+      if (isolatedHome) fs.rmSync(isolatedHome, { recursive: true, force: true });
+    }
+  })();
   const output = sanitizeProviderOutput(`${probe.stdout || ""}\n${probe.stderr || ""}`);
   const ok = probe.status === 0 && /\bok\b/i.test(output);
   const classified = ok ? null : classifyProviderError(output || `${command.command} exited with code ${probe.status ?? "unknown"}`);

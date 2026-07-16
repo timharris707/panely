@@ -67,3 +67,7 @@ test("provider labels are deduplicated by provider", () => {
     "OpenAI / Codex",
   ]);
 });
+
+test("Grok selections disclose xAI egress", () => {
+  assert.deepEqual(providerLabelsForModelIds(["grok-frontier"]), ["xAI / Grok"]);
+});

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { updateLocalCliTool, type LocalCliName } from "@/lib/ai/model-health";
 
-const UPDATEABLE_TOOLS = new Set<LocalCliName>(["claude", "codex", "gemini", "agy"]);
+const UPDATEABLE_TOOLS = new Set<LocalCliName>(["claude", "codex", "gemini", "grok", "agy"]);
 
 function isUpdateableTool(value: unknown): value is LocalCliName {
   return typeof value === "string" && UPDATEABLE_TOOLS.has(value as LocalCliName);

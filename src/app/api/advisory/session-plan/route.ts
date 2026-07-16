@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateText } from "@/lib/ai/router";
-import { getProviderModelById, PROVIDERS, resolveProviderModelId, type ProviderModel } from "@/lib/ai/providers";
+import { DEFAULT_PROVIDER_MODEL_ID, getProviderModelById, PROVIDERS, resolveProviderModelId, type ProviderModel } from "@/lib/ai/providers";
 import { detectLocalCliTools, probeAllModelHealth } from "@/lib/ai/model-health";
 import { supportedThinkingLevels } from "@/lib/ai/thinking-levels";
 import { validateSessionPlanProviderDisclosure } from "@/lib/advisory/provider-disclosure-gates";
@@ -47,7 +47,7 @@ function healthyProviderModels() {
 
 function chooseModel(availableModelIds: string[], preferredIds: string[]) {
   const available = new Set(availableModelIds.length ? availableModelIds : ALLOWED_MODELS);
-  return preferredIds.find((modelId) => available.has(modelId)) ?? availableModelIds[0] ?? "claude-sonnet";
+  return preferredIds.find((modelId) => available.has(modelId)) ?? availableModelIds[0] ?? DEFAULT_PROVIDER_MODEL_ID;
 }
 
 function inferMode(intent: Intent, topic: string): PlannedMode {
@@ -73,7 +73,7 @@ function fallbackPlan(topic: string, availableModelIds = ALLOWED_MODELS, thinkin
       name: "Root Cause Analyst",
       role: "Bug diagnosis and evidence reviewer",
       purpose: "Uses the pain point, stack traces, and selected files to identify likely root causes and confidence.",
-      modelId: chooseModel(availableModelIds, ["codex-frontier", "claude-opus", "claude-sonnet", "gemini-flash"]),
+      modelId: chooseModel(availableModelIds, ["codex-auto", "claude-frontier", "grok-frontier", "claude-sonnet", "gemini-frontier"]),
       thinkingLevel: "max",
       stance: "diagnostic",
     },
@@ -81,7 +81,7 @@ function fallbackPlan(topic: string, availableModelIds = ALLOWED_MODELS, thinkin
       name: "Architecture Reviewer",
       role: "System boundary and data-flow reviewer",
       purpose: "Checks whether the failure comes from architecture, state flow, dependency boundaries, or integration assumptions.",
-      modelId: chooseModel(availableModelIds, ["claude-opus", "claude-sonnet", "codex-frontier", "gemini-flash"]),
+      modelId: chooseModel(availableModelIds, ["claude-frontier", "grok-frontier", "claude-sonnet", "codex-auto", "gemini-frontier"]),
       thinkingLevel: "max",
       stance: "systems",
     },
@@ -89,7 +89,7 @@ function fallbackPlan(topic: string, availableModelIds = ALLOWED_MODELS, thinkin
       name: "Regression Engineer",
       role: "Test and reproduction specialist",
       purpose: "Defines the smallest reproduction, missing regression tests, and commands that would prove the fix.",
-      modelId: chooseModel(availableModelIds, ["gemini-flash", "codex-frontier", "claude-sonnet", "claude-opus"]),
+      modelId: chooseModel(availableModelIds, ["gemini-frontier", "codex-auto", "grok-frontier", "claude-sonnet", "claude-frontier"]),
       thinkingLevel: "high",
       stance: "testing",
     },
@@ -97,7 +97,7 @@ function fallbackPlan(topic: string, availableModelIds = ALLOWED_MODELS, thinkin
       name: "Patch Strategist",
       role: "Minimal fix and rollout planner",
       purpose: "Proposes the smallest coherent fix strategy, sequencing, and risk controls.",
-      modelId: chooseModel(availableModelIds, ["codex-frontier", "claude-sonnet", "gemini-flash", "claude-opus"]),
+      modelId: chooseModel(availableModelIds, ["codex-auto", "grok-frontier", "claude-sonnet", "gemini-frontier", "claude-frontier"]),
       thinkingLevel: "high",
       stance: "practical",
     },
@@ -105,7 +105,7 @@ function fallbackPlan(topic: string, availableModelIds = ALLOWED_MODELS, thinkin
       name: "Adversarial Reviewer",
       role: "Hypothesis challenger",
       purpose: "Challenges weak assumptions and prevents overconfident fixes when evidence is incomplete.",
-      modelId: chooseModel(availableModelIds, ["claude-sonnet", "claude-opus", "codex-frontier", "gemini-flash"]),
+      modelId: chooseModel(availableModelIds, ["grok-frontier", "claude-frontier", "codex-auto", "gemini-frontier"]),
       thinkingLevel: "max",
       stance: "adversarial",
     },
@@ -114,7 +114,7 @@ function fallbackPlan(topic: string, availableModelIds = ALLOWED_MODELS, thinkin
       name: "Decision Lead",
       role: "Moderator and synthesis reviewer",
       purpose: "Frames the decision, keeps the discussion focused, and produces the final recommendation.",
-      modelId: chooseModel(availableModelIds, ["claude-opus", "claude-sonnet", "codex-frontier", "gemini-flash"]),
+      modelId: chooseModel(availableModelIds, ["claude-frontier", "grok-frontier", "claude-sonnet", "codex-auto", "gemini-frontier"]),
       thinkingLevel: "max",
       stance: "synthesis",
     },
@@ -122,7 +122,7 @@ function fallbackPlan(topic: string, availableModelIds = ALLOWED_MODELS, thinkin
       name: "Reality Reviewer",
       role: "Plan quality and assumptions critic",
       purpose: "Finds gaps, weak assumptions, missing evidence, and changes needed before execution.",
-      modelId: chooseModel(availableModelIds, ["claude-sonnet", "claude-opus", "codex-frontier", "gemini-flash"]),
+      modelId: chooseModel(availableModelIds, ["grok-frontier", "claude-frontier", "codex-auto", "gemini-frontier"]),
       thinkingLevel: "max",
       stance: "skeptical",
     },
@@ -130,7 +130,7 @@ function fallbackPlan(topic: string, availableModelIds = ALLOWED_MODELS, thinkin
       name: "Market Reviewer",
       role: "Customer, market, and positioning analyst",
       purpose: "Evaluates market fit, audience, competition, positioning, and go-to-market implications.",
-      modelId: chooseModel(availableModelIds, ["codex-frontier", "claude-sonnet", "gemini-flash", "claude-opus"]),
+      modelId: chooseModel(availableModelIds, ["codex-auto", "grok-frontier", "claude-sonnet", "gemini-frontier", "claude-frontier"]),
       thinkingLevel: "high",
       stance: "commercial",
     },
@@ -138,7 +138,7 @@ function fallbackPlan(topic: string, availableModelIds = ALLOWED_MODELS, thinkin
       name: "Execution Reviewer",
       role: "Implementation and operating model reviewer",
       purpose: "Checks whether the plan is buildable, sequenced correctly, and operationally realistic.",
-      modelId: chooseModel(availableModelIds, ["gemini-flash", "codex-frontier", "claude-sonnet", "claude-opus"]),
+      modelId: chooseModel(availableModelIds, ["gemini-frontier", "codex-auto", "grok-frontier", "claude-sonnet", "claude-frontier"]),
       thinkingLevel: "high",
       stance: "practical",
     },
@@ -149,7 +149,7 @@ function fallbackPlan(topic: string, availableModelIds = ALLOWED_MODELS, thinkin
       name: "Risk Counsel",
       role: "Legal, compliance, and policy risk reviewer",
       purpose: "Flags legal exposure, compliance obligations, privacy risks, and claims that need care.",
-      modelId: chooseModel(availableModelIds, ["claude-opus", "claude-sonnet", "codex-frontier", "gemini-flash"]),
+      modelId: chooseModel(availableModelIds, ["claude-frontier", "grok-frontier", "claude-sonnet", "codex-auto", "gemini-frontier"]),
       thinkingLevel: "max",
       stance: "risk",
     });
@@ -160,7 +160,7 @@ function fallbackPlan(topic: string, availableModelIds = ALLOWED_MODELS, thinkin
       name: "Technical Reviewer",
       role: "Architecture, implementation, and security reviewer",
       purpose: "Reviews technical feasibility, architecture, data flow, security, and implementation risk.",
-      modelId: chooseModel(availableModelIds, ["codex-frontier", "gemini-flash", "claude-sonnet", "claude-opus"]),
+      modelId: chooseModel(availableModelIds, ["codex-auto", "gemini-frontier", "grok-frontier", "claude-sonnet", "claude-frontier"]),
       thinkingLevel: "max",
       stance: "technical",
     });
@@ -247,10 +247,10 @@ export async function POST(req: NextRequest) {
     }
 
     const availableModelIds = available.ids;
-    const requestedPlannerModelId = resolveProviderModelId(body?.modelId || "claude-sonnet");
+    const requestedPlannerModelId = resolveProviderModelId(body?.modelId || DEFAULT_PROVIDER_MODEL_ID);
     const plannerModelId = availableModelIds.includes(requestedPlannerModelId)
       ? requestedPlannerModelId
-      : chooseModel(availableModelIds, ["claude-sonnet", "claude-opus", "codex-frontier", "gemini-flash"]);
+      : chooseModel(availableModelIds, ["claude-frontier", "codex-auto", "gemini-frontier", "claude-sonnet"]);
     const fallback = fallbackPlan(topic, availableModelIds, available.thinkingLevelsByModelId);
     const availableModelLines = available.models
       .map((provider) => {

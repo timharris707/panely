@@ -32,3 +32,11 @@ test("provenance resolves local CLI source strings", () => {
   assert.equal(provenance.requestedModelId, "claude-sonnet");
   assert.equal(provenance.requestedModel, "claude-sonnet-4-6");
 });
+
+test("floating selector provenance separates requested Grok alias from reported model", () => {
+  const provenance = buildRequestedModelProvenance("grok-frontier", "grok:grok-4.5");
+  assert.equal(provenance.requestedModelId, "grok-frontier");
+  assert.equal(provenance.requestedModel, "grok-build");
+  assert.equal(provenance.observedModel, "grok:grok-4.5");
+  assert.equal(provenance.verificationStatus, "reported-by-cli");
+});

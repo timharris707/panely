@@ -14,6 +14,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   release:
     name: Create GitHub Release
@@ -28,18 +32,26 @@ jobs:
       - name: Resolve release tag
         id: release
         shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
 
           TAG="${GITHUB_REF_NAME}"
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            TAG="${{ inputs.tag }}"
+            TAG="${INPUT_TAG}"
             git fetch --tags --force
             git checkout "${TAG}"
           fi
 
           if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Release tags must use semver format vX.Y.Z. Got: ${TAG}" >&2
+            exit 1
+          fi
+
+          TAG_TYPE="$(git cat-file -t "refs/tags/${TAG}" 2>/dev/null || true)"
+          if [[ "${TAG_TYPE}" != "tag" ]]; then
+            echo "Release tag ${TAG} must be an annotated tag object. Found: ${TAG_TYPE:-missing}" >&2
             exit 1
           fi
 
@@ -63,7 +75,9 @@ jobs:
         run: npm ci
 
       - name: Verify release candidate
-        run: npm run verify
+        run: |
+          node --test scripts/*.test.mjs
+          npm run verify
 
       - name: Extract changelog notes
         id: changelog
@@ -72,28 +86,23 @@ jobs:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
-          node scripts/extract-release-notes.mjs "${RELEASE_TAG}" --output release-notes.md --github-output "${GITHUB_OUTPUT}"
+          node scripts/extract-release-notes.mjs "${RELEASE_TAG}" --output release-notes.md
 
-      - name: Create release from changelog
-        if: ${{ steps.changelog.outputs.found == 'true' }}
+      - name: Create or update release from changelog
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
         shell: bash
         run: |
           set -euo pipefail
-          gh release create "${RELEASE_TAG}" \
-            --title "Panely ${RELEASE_TAG}" \
-            --notes-file release-notes.md
-
-      - name: Create release with generated notes fallback
-        if: ${{ steps.changelog.outputs.found != 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.release.outputs.tag }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh release create "${RELEASE_TAG}" \
-            --title "Panely ${RELEASE_TAG}" \
-            --generate-notes
+          ACTION="$(node scripts/release-policy.mjs action --existing "$(gh release view "${RELEASE_TAG}" >/dev/null 2>&1 && echo true || echo false)")"
+          if [[ "${ACTION}" == "update" ]]; then
+            gh release edit "${RELEASE_TAG}" \
+              --title "Panely ${RELEASE_TAG}" \
+              --notes-file release-notes.md
+          else
+            gh release create "${RELEASE_TAG}" \
+              --title "Panely ${RELEASE_TAG}" \
+              --notes-file release-notes.md \
+              --verify-tag
+          fi
