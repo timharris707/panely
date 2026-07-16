@@ -59,3 +59,11 @@ test("manual release input reaches Bash only through the environment", () => {
   assert.match(workflow, /TAG="\$\{INPUT_TAG\}"/);
   assert.doesNotMatch(workflow, /TAG="\$\{\{\s*inputs\.tag\s*\}\}"/);
 });
+
+test("release validation explicitly fetches the annotated tag object", () => {
+  const workflow = fs.readFileSync(".github/workflows/release.yml", "utf8");
+  const fetchIndex = workflow.indexOf('git fetch origin "refs/tags/${TAG}:refs/tags/${TAG}" --force');
+  const typeIndex = workflow.indexOf('git cat-file -t "refs/tags/${TAG}"');
+  assert.ok(fetchIndex >= 0, "expected an explicit tag-ref fetch");
+  assert.ok(typeIndex > fetchIndex, "annotated-tag validation must run after the explicit fetch");
+});

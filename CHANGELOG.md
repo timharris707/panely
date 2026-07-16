@@ -7,6 +7,7 @@ Panely follows sparse milestone releases. GitHub Releases are created from semve
 ## [Unreleased]
 
 - Keep upcoming milestone changes here until the release PR adds a versioned section below.
+- Fixed release reruns to refetch and validate the remote annotated tag object after GitHub checkout dereferences it.
 
 ## [v0.7.0] - 2026-07-15 - Frontier Provider Parity
 

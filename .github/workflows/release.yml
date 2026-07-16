@@ -49,6 +49,9 @@ jobs:
             exit 1
           fi
 
+          # actions/checkout resolves a tag event to its commit. Fetch the tag ref
+          # explicitly so annotated-tag validation examines the remote tag object.
+          git fetch origin "refs/tags/${TAG}:refs/tags/${TAG}" --force
           TAG_TYPE="$(git cat-file -t "refs/tags/${TAG}" 2>/dev/null || true)"
           if [[ "${TAG_TYPE}" != "tag" ]]; then
             echo "Release tag ${TAG} must be an annotated tag object. Found: ${TAG_TYPE:-missing}" >&2
