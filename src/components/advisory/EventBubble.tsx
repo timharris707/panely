@@ -1,5 +1,7 @@
 "use client";
 
+import { advisoryFetch } from "@/lib/advisory-client";
+
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -68,7 +70,7 @@ export default function EventBubble({
     if (ratingState === rating) return;
     setRatingState(rating);
     try {
-      await fetch("/api/advisory/ratings", {
+      await advisoryFetch("/api/advisory/ratings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ agent: event.speaker, rating, topic: sessionTopic }),

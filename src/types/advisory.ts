@@ -1,5 +1,14 @@
 // ─── Advisory Board Types ────────────────────────────────────────────────────
 
+import type { PublicCliSpawnEnvelopePreview } from "../lib/ai/spawn-envelope.ts";
+import type { DerivedEgressPolicy } from "../lib/advisory/egress-policy.ts";
+import type { FormalConvergenceDecision } from "../lib/advisory/formal-convergence.ts";
+import type { FormalEchoAnalysis } from "../lib/advisory/formal-echo.ts";
+import type { ResolvedFormalProfile, FormalRunEstimate } from "../lib/advisory/formal-estimate.ts";
+import type { FormalRubric } from "../lib/advisory/formal-rubric.ts";
+import type { FormalScorecard } from "../lib/advisory/formal-scorecard.ts";
+import type { FormalSignals } from "../lib/advisory/formal-signals.ts";
+
 export interface AdvisoryEvent {
   id: string;
   timestamp: string;
@@ -87,6 +96,8 @@ export interface FormalBoardRoundArtifact {
   attemptId?: string;
   errorKind?: string;
   generatedAt: string;
+  /** Strict machine-readable signals. Missing values are partial, never a dropped seat. */
+  signals?: FormalSignals;
 }
 
 export interface FormalBoardResumeLease {
@@ -107,7 +118,7 @@ export interface FormalBoardIsolation {
   updatedAt: string;
 }
 
-export interface FormalBoardVerdict {
+export interface FormalBoardVerdictV1 {
   schema: "advisory-board/verdict@1";
   title: string;
   date: string;
@@ -141,21 +152,67 @@ export interface FormalBoardVerdict {
   synthesisProducer?: string;
 }
 
-export interface FormalBoardState {
-  protocol: "advisory-board/formal@1";
+export interface FormalBoardTypedFindingV2 {
+  id: string;
+  severity: "critical" | "high" | "medium" | "low" | "info";
+  title: string;
+  body: string;
+  sourceSeat?: string;
+  evidenceReceiptIds: string[];
+}
+
+/**
+ * The v2 verdict deliberately extends the stable v1 presentation fields. This
+ * lets existing renderers show a v2 verdict without inventing typed findings
+ * for legacy runs. Code that needs v2-only data must dispatch on `schema`.
+ */
+export interface FormalBoardVerdictV2 extends Omit<FormalBoardVerdictV1, "schema"> {
+  schema: "advisory-board/verdict@2";
+  findings: FormalBoardTypedFindingV2[];
+}
+
+export type FormalBoardVerdict = FormalBoardVerdictV1 | FormalBoardVerdictV2;
+
+interface FormalBoardStateBase {
   phase: FormalBoardPhase;
   sourcePacketHash: string;
   sourcePacketPreview: string;
   artifactDir?: string;
   seats: FormalBoardSeat[];
   rounds: FormalBoardRoundArtifact[];
-  verdict?: FormalBoardVerdict;
   resumeLease?: FormalBoardResumeLease;
   isolation?: FormalBoardIsolation;
 }
 
+export interface FormalBoardStateV1 extends FormalBoardStateBase {
+  protocol: "advisory-board/formal@1";
+  verdict?: FormalBoardVerdict;
+}
+
+export interface FormalBoardStateV2 extends FormalBoardStateBase {
+  protocol: "advisory-board/formal@2";
+  verdict?: FormalBoardVerdictV2;
+  profile: ResolvedFormalProfile;
+  workingDirectory: string;
+  egress: {
+    acceptedEnvelopeHashes: string[];
+    derivedPolicy: DerivedEgressPolicy;
+    previews: Array<PublicCliSpawnEnvelopePreview & { phase: string; agentId: string; contentClass: "direct-source-or-user" | "provider-derived" }>;
+  };
+  rubric?: FormalRubric;
+  rubricRequested: boolean;
+  rubricRejections?: Array<{ attempt: number; output: string; errors: string[] }>;
+  scorecard?: FormalScorecard;
+  convergenceDecision?: FormalConvergenceDecision;
+  echo?: FormalEchoAnalysis;
+  estimate?: FormalRunEstimate;
+}
+
+export type FormalBoardState = FormalBoardStateV1 | FormalBoardStateV2;
+
 export interface AdvisorySession {
   id: string;
+  userId?: string;
   topic: string;
   title?: string;
   mode: AdvisorySessionMode;
@@ -197,14 +254,19 @@ export interface AdvisorySession {
     sensitivity: "public" | "unknown" | "non-public";
     providers: string[];
     message: string;
+    derivedEgressPolicy?: DerivedEgressPolicy;
+    providerWireBytesClaimed?: false;
   };
   formalConvergence?: FormalBoardConvergence;
+  formalSeverityPreference?: "all" | "critical-high" | "critical-only";
   moderator?: string;
   modelHealthSnapshot?: unknown;
   runAttempts?: AdvisoryRunAttempt[];
   brief?: BoardBrief;
   decisionRecord?: DecisionRecord;
   runSteps?: AdvisoryRunStep[];
+  /** Authoritative SQLite compare-and-swap revision; not part of user content. */
+  revision?: number;
 }
 
 export interface AdvisoryRunAttempt {

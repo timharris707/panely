@@ -5,6 +5,8 @@ import { markStaleRunSteps } from "@/lib/advisory/run-ledger";
 import { updateSessionLocked } from "@/lib/advisory/session-mutations";
 import { getCurrentUser } from "@/lib/local-user";
 import type { AdvisorySession } from "@/types/advisory";
+import { sessionAccessError } from "@/lib/advisory/session-route-access";
+import { localActorInternalHeaders } from "@/lib/local-auth/local-actor-guard";
 
 function canAccess(session: AdvisorySessionRecord, userId: string) {
   return typeof session.userId !== "string" || session.userId === userId;
@@ -20,6 +22,8 @@ export async function POST(
     const session = getAdvisorySession(id);
     if (!session) return NextResponse.json({ error: "Session not found" }, { status: 404 });
     if (!canAccess(session, user.id)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const accessError = sessionAccessError(session, "mutate");
+    if (accessError) return accessError;
 
     let nextStep: ReturnType<typeof getFormalResumeStatus>["nextStep"];
     const leaseId = `resume_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -59,7 +63,7 @@ export async function POST(
     }
 
     const runUrl = new URL(`/api/advisory/sessions/${id}/run`, req.url);
-    const runResponse = await fetch(runUrl, { method: "POST" });
+    const runResponse = await fetch(runUrl, { method: "POST", headers: localActorInternalHeaders(runUrl) });
     if (!runResponse.ok) {
       await updateSessionLocked(id, (current) => {
         const typed = current as AdvisorySession;

@@ -45,6 +45,8 @@ test("attached files are treated as unknown sensitivity", () => {
   assert.equal(disclosure.sensitivity, "unknown");
   assert.equal(disclosure.requiresConsent, true);
   assert.deepEqual(disclosure.providers, ["Anthropic / Claude", "Google / Gemini"]);
+  assert.equal(disclosure.derivedEgressPolicy.providerDerivedOnly, true);
+  assert.equal(disclosure.providerWireBytesClaimed, false);
 });
 
 test("local project source is treated as non-public", () => {

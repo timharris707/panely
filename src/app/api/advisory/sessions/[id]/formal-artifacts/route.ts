@@ -5,6 +5,7 @@ import { buildFormalArtifactManifest, resolveFormalArtifactPath } from "@/lib/ad
 import { getAdvisorySession, type AdvisorySessionRecord } from "@/lib/advisory-session-store";
 import { getCurrentUser } from "@/lib/local-user";
 import type { AdvisorySession } from "@/types/advisory";
+import { sessionAccessError } from "@/lib/advisory/session-route-access";
 
 function canAccess(session: AdvisorySessionRecord, userId: string) {
   return typeof session.userId !== "string" || session.userId === userId;
@@ -25,6 +26,8 @@ export async function GET(
 
     if (!session) return NextResponse.json({ error: "Session not found" }, { status: 404 });
     if (!canAccess(session, user.id)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const accessError = sessionAccessError(session, "read");
+    if (accessError) return accessError;
 
     const typedSession = session as AdvisorySession;
     if (typedSession.mode !== "formal-board" || !typedSession.formalBoard) {

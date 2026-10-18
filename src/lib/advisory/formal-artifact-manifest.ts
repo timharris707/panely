@@ -11,7 +11,12 @@ export type FormalArtifactKind =
   | "verdict"
   | "metadata"
   | "handoff"
-  | "final";
+  | "final"
+  | "egress"
+  | "rubric"
+  | "scorecard"
+  | "echo"
+  | "estimate";
 
 export type FormalManifestStatus = "completed-valid" | "completed-invalid" | "incomplete" | "unavailable";
 
@@ -161,6 +166,23 @@ export function buildFormalArtifactManifest(input: {
         required: artifact.status === "ran",
         canonical: false,
       });
+    }
+  }
+
+  if (state?.protocol === "advisory-board/formal@2") {
+    base.push(
+      { id: "egress", label: "Egress Envelopes", kind: "egress", relativePath: "egress.json", required: status.startsWith("completed"), canonical: true },
+      { id: "estimate", label: "Run Estimate", kind: "estimate", relativePath: "estimate.json", required: status.startsWith("completed"), canonical: true },
+      { id: "echo", label: "Echo Analysis", kind: "echo", relativePath: "echo.json", required: status.startsWith("completed"), canonical: true },
+    );
+    if (state.rubricRequested) {
+      base.push(
+        { id: "rubric", label: "Agreed Rubric", kind: "rubric", relativePath: "rubric.json", required: status.startsWith("completed"), canonical: true },
+        { id: "scorecard", label: "Scorecard", kind: "scorecard", relativePath: "scorecard.json", required: status.startsWith("completed"), canonical: true },
+      );
+    }
+    if (state.rubricRejections?.length) {
+      base.push({ id: "rubric-rejections", label: "Rubric Rejections", kind: "rubric", relativePath: "rubric-rejections.json", required: false, canonical: false });
     }
   }
 

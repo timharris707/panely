@@ -22,12 +22,20 @@ jobs:
   release:
     name: Create GitHub Release
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 22
+          cache: npm
 
       - name: Resolve release tag
         id: release
@@ -40,8 +48,12 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             TAG="${INPUT_TAG}"
+            if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Release tags must use semver format vX.Y.Z. Got: ${TAG}" >&2
+              exit 1
+            fi
             git fetch --tags --force
-            git checkout "${TAG}"
+            git checkout --detach "refs/tags/${TAG}"
           fi
 
           if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -65,14 +77,14 @@ jobs:
             exit 1
           fi
 
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+          if [[ "v${PACKAGE_VERSION}" != "${TAG}" ]]; then
+            echo "Release tag ${TAG} does not match package version v${PACKAGE_VERSION}." >&2
+            exit 1
+          fi
+
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
           echo "tag_commit=${TAG_COMMIT}" >> "${GITHUB_OUTPUT}"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
 
       - name: Install dependencies
         run: npm ci
@@ -102,10 +114,37 @@ jobs:
           if [[ "${ACTION}" == "update" ]]; then
             gh release edit "${RELEASE_TAG}" \
               --title "Panely ${RELEASE_TAG}" \
-              --notes-file release-notes.md
+              --notes-file release-notes.md \
+              --draft=false \
+              --prerelease=false
           else
             gh release create "${RELEASE_TAG}" \
               --title "Panely ${RELEASE_TAG}" \
               --notes-file release-notes.md \
               --verify-tag
           fi
+
+      - name: Verify published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACTUAL_TITLE="$(gh release view "${RELEASE_TAG}" --json name --jq .name)"
+          ACTUAL_NOTES="$(gh release view "${RELEASE_TAG}" --json body --jq .body)"
+          RELEASE_STATE="$(gh release view "${RELEASE_TAG}" --json isDraft,isPrerelease --jq '[.isDraft, .isPrerelease] | @tsv')"
+          EXPECTED_NOTES="$(cat release-notes.md)"
+          if [[ "${ACTUAL_TITLE}" != "Panely ${RELEASE_TAG}" ]]; then
+            echo "Release title verification failed for ${RELEASE_TAG}." >&2
+            exit 1
+          fi
+          if [[ "${ACTUAL_NOTES}" != "${EXPECTED_NOTES}" ]]; then
+            echo "Release notes verification failed for ${RELEASE_TAG}." >&2
+            exit 1
+          fi
+          if [[ "${RELEASE_STATE}" != $'false\tfalse' ]]; then
+            echo "Release ${RELEASE_TAG} must be published and not a prerelease." >&2
+            exit 1
+          fi
+          gh release view "${RELEASE_TAG}" --json url --jq .url

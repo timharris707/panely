@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plan: Panely Decision Quality and Lifecycle</title>
+<style>
+:root{--bg:#090d12;--panel:#141a23;--ink:#f5f7fb;--muted:#aab3c4;--cyan:#55d9ff;--violet:#a792ff;--amber:#f3bd62;--coral:#ff7f72;--green:#66d89b;--red:#ff667f;--line:#2d3748;font-family:Inter,ui-sans-serif,system-ui,sans-serif;color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% 0,#1c2534,var(--bg) 42%);color:var(--ink);line-height:1.55}main{width:min(1160px,calc(100% - 32px));margin:36px auto 80px}header,section,.phase{background:color-mix(in srgb,var(--panel) 95%,transparent);border:1px solid var(--line);border-radius:18px;padding:24px;margin:18px 0;box-shadow:0 18px 60px #0005}h1{font-size:clamp(2rem,5vw,4rem);line-height:1;margin:.2rem 0 1rem}h2{color:var(--cyan)}h3{margin-top:0}.phase{border-left:4px solid var(--violet)}.phase:nth-child(3n+1){border-left-color:var(--amber)}.phase:nth-child(3n+2){border-left-color:var(--coral)}code{color:#dbe7ff;background:#090d12;border:1px solid #293246;border-radius:6px;padding:.12rem .35rem}figure{margin:18px 0}figure img{display:block;width:100%;border-radius:16px;border:1px solid var(--line)}figcaption,.meta,.muted{color:var(--muted);font-size:.92rem}.status{display:inline-block;min-width:42px;text-align:center}.checklist{list-style:none;padding:0}.checklist li{margin:.65rem 0}.loop,.callout{margin-top:16px;padding:12px 14px;border-radius:10px;background:#10231d;border:1px solid #285b44}.risk{background:#2a1818;border-color:#6c3535}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--amber)}.tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:.1rem .5rem;font-size:.78rem}.existing{color:var(--cyan)}.new{color:var(--green)}details{margin:.7rem 0}a{color:var(--cyan)}@media(max-width:700px){main{width:min(100% - 18px,1160px);margin-top:12px}header,section,.phase{padding:16px}table{display:block;overflow:auto}}
+</style>
+</head>
+<body><main>
+<header>
+  <h1>Panely Decision Quality and Lifecycle</h1>
+  <details class="meta" open><summary>Metadata</summary><dl>
+    <dt>created</dt><dd>2026-07-17T07:32:28-07:00</dd>
+    <dt>modified</dt><dd>2026-07-17T07:32:28-07:00, 2026-07-17T07:44:00-07:00, 2026-07-17T07:52:00-07:00</dd>
+    <dt>commits</dt><dd>none yet</dd>
+    <dt>agent name</dt><dd>Codex / root, architecture_map, ux_test_map</dd>
+    <dt>session id</dt><dd>019f6988-d956-7553-8f7b-95c12ac68b25</dd>
+    <dt>back refs</dt><dd>Advisory Board v1.11.0-v1.15.0, Panely v0.7.0, PR #1 preserved</dd>
+    <dt>forward refs</dt><dd>candidate Panely v0.8.0</dd>
+  </dl></details>
+</header>
+<figure><img src="panely-decision-quality-lifecycle/decision-pipeline-hero.png" alt="Secure decision pipeline from consent through rubric, independent deliberation, revision, and endorsement"><figcaption>One auditable pipeline: consent-bound inputs, independent scoring, transparent revision, and earned endorsement.</figcaption></figure>
+<section id="purpose"><h2>Purpose</h2><p>Adapt the Advisory Board skill's strongest recent decision-quality and lifecycle improvements into the Panely app at <code>/Users/timharris/projects/panely</code> while preserving its app-native sessions, health checks, live progress, provider routing, and user-owned artifacts. The separate Panely desktop app / Mac native app at <code>/Users/timharris/projects/panely desktop</code> is explicitly out of scope.</p></section>
+<section id="problem"><h2>Problem</h2><p>Panely has a credible Formal Board baseline, but its current protocol infers verdict signals from prose, binds disclosure to a boolean rather than exact outbound bytes, runs from the app working directory, and has no rubric, scorecard, echo analysis, evidence receipts, or immutable revision lifecycle. The main launch, advisory, and runner files are also too large to safely extend.</p><div class="callout risk"><strong>Hard boundary:</strong> product code does not begin until an independent adversarial review finds no blocking plan issues.</div></section>
+<section id="solution"><h2>Solution</h2><p>Create a versioned <code>advisory-board/formal@2</code> protocol alongside the existing readable <code>@1</code> path. Split the large facades first, introduce deterministic source documents and a two-layer egress contract, then layer optional rubrics, machine-parsed scores, score-aware convergence, echo analysis, evidence receipts, and append-only decision lifecycle operations. Initial source-bearing prompt bytes are exact-hash consent-bound; later prompts containing provider-derived outputs are covered by an accepted named-destination/cross-provider policy and are hashed immediately before each spawn. Any new source or user content requires fresh consent. Release the complete compatible milestone as Panely <code>v0.8.0</code>.</p></section>
+<section id="files"><h2>Relevant Files</h2><h3>Existing files</h3><ul>
+<li><span class="tag existing">existing</span> <code>src/app/api/advisory/sessions/[id]/run/route.ts</code> — oversized orchestration facade to split.</li>
+<li><span class="tag existing">existing</span> <code>src/lib/advisory/formal-board.ts</code> — state, prompts, parsing, and convergence to separate.</li>
+<li><span class="tag existing">existing</span> <code>src/components/advisory/LaunchWizard.tsx</code> and <code>src/app/advisory/page.tsx</code> — oversized UI surfaces to split.</li>
+<li><span class="tag existing">existing</span> <code>src/lib/advisory/provider-disclosure-gates.ts</code> — disclosure acceptance to bind to exact egress.</li>
+<li><span class="tag existing">existing</span> <code>src/lib/advisory/project-context.ts</code> — bounded local source selection to preserve as structured documents.</li>
+<li><span class="tag existing">existing</span> <code>src/lib/ai/router.ts</code> — execution policy and working directory threading.</li>
+<li><span class="tag existing">existing</span> <code>src/lib/advisory/formal-artifact-manifest.ts</code> — traversal-safe conditional artifact exposure.</li>
+</ul><h3>Planned focused modules</h3><ul>
+<li><span class="tag new">new</span> <code>formal-runner.ts</code>, <code>formal-signals.ts</code>, <code>formal-convergence.ts</code> — thin orchestration and strict tokens.</li>
+<li><span class="tag new">new</span> <code>formal-egress.ts</code>, <code>formal-isolation.ts</code>, <code>formal-source-documents.ts</code> — exact consent and bounded execution context.</li>
+<li><span class="tag new">new</span> <code>formal-rubric.ts</code>, <code>formal-scorecard.ts</code>, <code>formal-echo.ts</code>, <code>formal-estimate.ts</code> — decision-quality calculations.</li>
+<li><span class="tag new">new</span> <code>formal-evidence.ts</code>, <code>formal-delta.ts</code>, <code>formal-revision.ts</code>, <code>formal-changes.ts</code>, <code>formal-redline.ts</code>, <code>formal-endorsement.ts</code>, <code>formal-addenda.ts</code> — immutable lifecycle.</li>
+<li><span class="tag new">new</span> <code>DecisionQualitySetup.tsx</code>, <code>FormalDecisionSummary.tsx</code>, <code>DecisionLifecyclePanel.tsx</code> — accessible focused UI.</li>
+</ul></section>
+
+<section id="phases"><h2>Implementation Phases</h2><p>Status markers: <code>[]</code> not started · <code>[wip]</code> in progress · <code>[x]</code> complete · <code>[f]</code> failed or blocked.</p>
+
+<div class="phase"><h3><code class="status">[x]</code> Phase 1: Freeze Contracts and Approve the Plan</h3><ul class="checklist">
+<li><code class="status">[x]</code> Establish the durable goal, branch, candidate version, source plan, and live HTML evidence record.</li>
+<li><code class="status">[x]</code> Inventory current protocol, runner, source handling, UI, tests, and release history with independent architecture and UX agents.</li>
+<li><code class="status">[x]</code> Adversarially review correctness, security/privacy, edge paths, public state, test coverage, docs/release sequencing, and plan/status parity.</li>
+<li><code class="status">[x]</code> Revise until both protocol and independent security skeptic passes leave no blockers.</li>
+</ul><div class="loop">No product implementation until every Phase 1 box is checked.</div></div>
+
+<div class="phase"><h3><code class="status">[wip]</code> Phase 2: Behavior-Preserving Modularization</h3><ul class="checklist">
+<li><code class="status">[x]</code> Remove global active-session state; thread <code>sessionId</code> explicitly and add per-session locking/idempotent step keys.</li>
+<li><code class="status">[]</code> Extract Formal Board orchestration from the API route behind a thin route facade.</li>
+<li><code class="status">[]</code> Split Formal Board prompts, strict signals, state transitions, convergence, artifacts, and compatibility adapters.</li>
+<li><code class="status">[x]</code> Introduce discriminated <code>formal@1</code>/<code>formal@2</code> and <code>verdict@1</code>/<code>verdict@2</code> unions with explicit runner, resume, validator, renderer, and manifest dispatch. Unknown protocols refuse; they never reset as fresh v1 runs.</li>
+<li><code class="status">[wip]</code> Extract launch setup, completed decision summary, and lifecycle UI panels before adding controls.</li>
+<li><code class="status">[x]</code> Preserve existing <code>formal@1</code> behavior with regression tests and separate reviewed commit.</li>
+</ul><h4>Testing strategy</h4><ul class="checklist"><li><code class="status">[]</code> <code>npm test</code> — existing 106-test baseline remains green.</li><li><code class="status">[]</code> <code>npm run typecheck</code> — facade and module boundaries stay type-safe.</li></ul></div>
+
+<div class="phase"><h3><code class="status">[]</code> Phase 3: Exact Egress, Source Documents, and Isolation</h3><ul class="checklist">
+<li><code class="status">[x]</code> Introduce optional structured source documents with stable IDs, kinds, labels, content hashes, truncation flags, and a legacy reference-context adapter.</li>
+<li><code class="status">[x]</code> Centralize a local-actor guard across every advisory read, mutation, and provider-egress route: loopback Host, same-origin Origin/Referer, SameSite-strict per-process credential, custom mutation/egress header, session ownership, and read-only ownerless legacy sessions until explicit adoption.</li>
+<li><code class="status">[x]</code> Build immutable UTF-8 CLI spawn envelopes after every Panely transformation, including agent suffix, system/user composition, transport kind, selector/destination, serializer version, and final payload bytes. Preview/hash and execution consume the same envelope; do not claim provider-wire bytes.</li>
+<li><code class="status">[]</code> A preview endpoint returns exact initial source-bearing spawn-envelope hashes plus named destinations and declared derived cross-provider phases. Require acceptance and refuse drift.</li>
+<li><code class="status">[]</code> Hash chair, rebuttal, convergence, revision, addendum, and endorsement envelopes immediately before spawn. Provider-derived content may flow only through the accepted named-destination policy and may quote source; any direct source/user bytes outside the accepted envelope set require re-consent, even when reused.</li>
+<li><code class="status">[]</code> Thread a per-run temporary working directory through advisory-agent and router execution. Preserve provider read-only controls and label limitations honestly: cwd reduction is not OS filesystem or network isolation.</li>
+<li><code class="status">[x]</code> Replace generic session PATCH merging with an explicit allowlist and reject immutable/server-owned fields including identity, source, provider disclosure, protocol state, verdict, events, and artifact location. Derive the artifact root from authenticated session ID; never trust persisted/client <code>artifactDir</code>.</li>
+<li><code class="status">[wip]</code> Replace every blind full-session writer—including background runners and compatibility paths—with revision-checked SQLite transactions. Add a unique durable operation journal with reserved/staged/committed/failed states, staged artifact name/hash, recovery owner, atomic session fold, rename, and deterministic interruption recovery. Process-local locks remain optimization only.</li>
+</ul><h4>Testing strategy</h4><ul class="checklist"><li><code class="status">[]</code> Spawn-boundary spy proves preview bytes/hash/destination equal execution; consent rejects mutation and any unaccepted direct bytes.</li><li><code class="status">[]</code> Cross-origin/credential/ownership tests cover reads plus message, end, full-round, next-agent, and lifecycle egress; ownerless legacy adoption is explicit.</li><li><code class="status">[]</code> Two real SQLite connections and fault injection cover runner-versus-lifecycle conflicts and every journal/artifact transition.</li></ul></div>
+
+<div class="phase"><h3><code class="status">[]</code> Phase 4: Rubric-First Deliberation and Scorecards</h3><ul class="checklist">
+<li><code class="status">[]</code> Add opt-in rubric proposal fanout, conductor-minted proposal IDs, chair merge, exact partition reconciliation, positive integer weights summing to 100, and retained rejection artifacts.</li>
+<li><code class="status">[]</code> Hard-stop before opinion rounds when fewer than two usable proposals survive or chair output remains invalid after bounded retry.</li>
+<li><code class="status">[]</code> Persist rubric snapshot and inject it into every opinion round. Parse only strict ASCII <code>SCORE cN: 1..5</code> tokens; missing/invalid scores create partial cells without dropping a valid seat.</li>
+<li><code class="status">[]</code> Generate <code>scorecard.json</code> with weights, per-seat/per-round cells, weighted totals, coverage, rubric objections, contradictions, and score movement. Totals normalize over present weights but are labelled partial unless coverage is 100%; partial totals are never compared across rounds.</li>
+<li><code class="status">[]</code> Score movement compares only criterion cells present in both rounds. Appearance/disappearance is a coverage change that forces continued review when capacity remains; if fewer than two same-seat comparable criteria remain, score movement is <code>not-computed</code> and other convergence signals decide.</li>
+<li><code class="status">[]</code> Trigger adaptive Round 3 from verdict, citation, confidence/dissent, or criterion-score movement while preserving a hard maximum.</li>
+</ul><h4>Testing strategy</h4><ul class="checklist"><li><code class="status">[]</code> Strict schema, dense IDs, partition, weight, retry/refusal, prompt injection, malformed score, partial coverage, weighted total, and movement tests.</li></ul></div>
+
+<div class="phase"><h3><code class="status">[]</code> Phase 5: Signal Quality, Presets, Estimates, and Evidence</h3><ul class="checklist">
+<li><code class="status">[]</code> Resolve and persist Quick, Standard, Deep, or Custom profiles. Formal Quick still requires two same-seat rounds; Standard uses two plus auto convergence; Deep uses three and full quality features. Explicit overrides win and resumed runs retain their snapshot.</li>
+<li><code class="status">[]</code> Add low/moderate/high/not-computed independence/echo analysis from structured basis, position flips, citation overlap, and provider diversity. It is advisory and never overrides the verdict.</li>
+<li><code class="status">[]</code> Add view-only severity filters with exact hidden counts; a launch preference only initializes presentation state and never changes prompts or canonical machine artifacts.</li>
+<li><code class="status">[]</code> Add dynamic time/token/list-price estimates from a versioned, effective-dated static catalog with stale/unpriced states, a subscription-billing caveat, and actual usage only when a CLI reports it.</li>
+<li><code class="status">[]</code> Create typed evidence receipts before synthesis using one canonical enum: <code>verified</code>, <code>refuted</code>, <code>unverified</code>, or <code>not-verifiable</code>. Model claims begin unverified. Refuted requires affirmative contradictory evidence, never absence. Stale hashes or truncated coverage are not-verifiable. Locators use LF-normalized persisted source-document line numbers and hashes.</li>
+<li><code class="status">[]</code> Introduce <code>verdict@2</code> typed findings and a legacy view adapter; do not fabricate v2 fields for v1 sessions.</li>
+</ul><h4>Testing strategy</h4><ul class="checklist"><li><code class="status">[]</code> Preset precedence, echo unavailable states, severity counts, partial estimates, reported usage, receipt confinement/hash/staleness/refutation, and legacy rendering tests.</li></ul></div>
+
+<div class="phase"><h3><code class="status">[]</code> Phase 6: Immutable Decision Lifecycle</h3><ul class="checklist">
+<li><code class="status">[]</code> Existing <code>formal@1</code> sessions remain read/resume-only for their original protocol. Lifecycle controls explain that a revision creates an explicit <code>formal@2</code> child snapshot; fixed-copy/endorsement operate only on v2. No silent upgrade or backfill.</li>
+<li><code class="status">[]</code> Revision creates a v2 child session linked by parent verdict/source hashes and a deterministic cleared/still-open/new delta. Never overwrite source or canonical verdict.</li>
+<li><code class="status">[]</code> Ask Board creates immutable numbered addenda for all or selected seats with fresh disclosure, run-bounded context, idempotency keys, and concurrency-safe numbering.</li>
+<li><code class="status">[]</code> Human amendments use allowlisted typed operations over confidence, caveat, or finding severity; record local actor, reason, prior-value hash, and timestamp. Fold in durable sequence order and always distinguish original board verdict from effective amended view.</li>
+<li><code class="status">[]</code> Generate Fixed Copy produces a revised draft plus <code>changes.json</code> mapping every edit to findings and surfacing unresolved conflicts. Prose receives an <code>ins</code>/<code>del</code> redline; code receives a downloadable unified patch that is never auto-applied.</li>
+<li><code class="status">[]</code> Endorsements record ENDORSE/OBJECT/ABSTAIN per edit. Failed seats become dropped abstentions; only complete support earns the board-endorsed label.</li>
+<li><code class="status">[]</code> Make lifecycle operations atomic, idempotent, ownership-checked, resumable, and non-mutating on failure.</li>
+</ul><h4>Testing strategy</h4><ul class="checklist"><li><code class="status">[]</code> Hash lineage, delta classification, immutable parent, idempotent retries, concurrent addendum numbering, source mismatch refusal, change coverage, redline/patch selection, endorsement objections, dropped abstentions, and failure rollback tests.</li></ul></div>
+
+<div class="phase"><h3><code class="status">[]</code> Phase 7: Accessible Product Surfaces and Artifact Evidence</h3><ul class="checklist">
+<li><code class="status">[]</code> Launch: accessible preset radio group, rubric control, severity preference, dynamic estimate, exact disclosure hash, and error/refusal states. Explicit changes flip the profile to Custom without changing model selectors.</li>
+<li><code class="status">[]</code> Completed Formal Board: Verdict, Scorecard, Changes, Evidence, and Artifacts panels with partial/hidden/not-computed labels and no color-only meaning.</li>
+<li><code class="status">[]</code> Lifecycle: Ask Board, Amend, Review Revised Draft, Generate Fixed Copy, inspect redline/patch, and endorsement states with original/effective verdict separation.</li>
+<li><code class="status">[]</code> Extend the traversal-safe artifact manifest conditionally for egress, rubric, scorecard, echo, evidence, deltas, addenda, amendments, changes, revised draft, redline or patch, and endorsements. Legacy required-artifact rules remain unchanged; requested/succeeded v2 features define required versus optional canonical artifacts.</li>
+<li><code class="status">[]</code> Render in-app redline/patch data from structured JSON through React text nodes and app-created <code>ins</code>/<code>del</code>; never insert provider/source HTML or use <code>dangerouslySetInnerHTML</code>.</li>
+<li><code class="status">[]</code> Serve downloadable HTML as attachment-only or isolated with <code>Content-Security-Policy: sandbox; default-src 'none'</code> and <code>X-Content-Type-Options: nosniff</code>. Browser-test script, handler, SVG, executable URL, CSS exfiltration, and iframe escape payloads.</li>
+<li><code class="status">[]</code> Add dialog semantics, labelled controls, initial/return focus, Escape, keyboard flow, live regions, table captions/header scopes, accessible <code>ins</code>/<code>del</code>, reduced motion, and mobile overflow protection.</li>
+<li><code class="status">[]</code> Capture mock-backed desktop, 390x844 mobile, keyboard, degraded score, not-computed echo, evidence, prose redline, code patch, objection, and artifact-download evidence without provider authentication.</li>
+</ul><h4>Testing strategy</h4><ul class="checklist"><li><code class="status">[]</code> Browser fixtures use deterministic local mocks only; no real provider, credential, or network dependency.</li></ul></div>
+
+<div class="phase"><h3><code class="status">[]</code> Phase 8: Review, Release, and Cleanup</h3><ul class="checklist">
+<li><code class="status">[]</code> Run focused tests continuously, then <code>npm run verify</code>, <code>git diff --check</code>, publish safety, and browser evidence.</li>
+<li><code class="status">[]</code> Run independent correctness, security, edge/error, public state, test blind-spot, docs/comment, and UI evidence finders; skeptic-check every finding; fix all survivors.</li>
+<li><code class="status">[]</code> Add <code>v0.8.0</code> changelog notes while preserving a fresh <code>[Unreleased]</code>, update README/release docs, stage intended files, and commit reviewed increments.</li>
+<li><code class="status">[]</code> Push, open a ready PR, wait for required CI, resolve review/check failures, merge, and verify protected <code>main</code>.</li>
+<li><code class="status">[]</code> Create and push annotated <code>v0.8.0</code>, verify changelog-driven GitHub Release content and safe rerun behavior.</li>
+<li><code class="status">[]</code> Clean merged branch/worktree state only after release safety is proven. Preserve unrelated draft PR #1 unless independently reviewed.</li>
+</ul><div class="loop">Completion requires verified local, browser, GitHub, tag, release, and cleanup evidence.</div></div>
+</section>
+
+<section id="validation"><h2>Global Validation Commands</h2><ul class="checklist">
+<li><code class="status">[]</code> <code>npm run verify</code> — lint, all tests, production build, typecheck, and publish safety.</li>
+<li><code class="status">[]</code> <code>git diff --check</code> — patch hygiene.</li>
+<li><code class="status">[]</code> Deterministic browser fixture run — desktop, mobile, keyboard, accessibility, and artifact proof without provider auth.</li>
+<li><code class="status">[]</code> Independent review plus skeptic pass — no unresolved blocking findings.</li>
+<li><code class="status">[]</code> <code>gh pr checks &lt;PR&gt; --watch</code> — required CI evidence.</li>
+<li><code class="status">[]</code> <code>git cat-file -t v0.8.0</code> and <code>gh release view v0.8.0</code> — annotated tag and release evidence.</li>
+</ul></section>
+
+<section id="questionables"><h2>Questionables</h2>
+<details><summary>Why one v0.8.0 instead of separate v0.8.0 and v0.9.0?</summary><p>The user authorized the full recommendation set as one buildout today. Panely uses sparse milestone minors, all changes are additive before 1.0, and the lifecycle depends on the decision-quality protocol. Work will still land as separately reviewed commits so boundaries remain visible.</p></details>
+<details><summary>Why not embed or call the Advisory Board Python conductor?</summary><p>Panely has its own TypeScript session store, local CLI router, live UI, artifact APIs, health model, and release contract. Reusing protocol ideas while implementing native modules avoids two competing sources of truth and keeps resume, ownership, and UI behavior coherent.</p></details>
+<details><summary>Can Panely claim filesystem or network isolation?</summary><p>No. A temporary working directory and read-only provider controls reduce exposure but are not an OS sandbox. The protocol will record the exact guarantees and unsupported boundaries without overclaiming.</p></details>
+<details><summary>What happens to existing Formal Board sessions?</summary><p>Existing <code>formal@1</code>/<code>verdict@1</code> sessions remain readable and resumable through an explicit compatibility path. They receive no fabricated rubrics, scores, echo values, or evidence receipts. Starting lifecycle work from v1 creates an explicit v2 child revision; fixed-copy and endorsement controls remain disabled on the v1 parent with an explanation.</p></details>
+</section>
+
+<section id="notes"><h2>Protocol and UX Decisions</h2><table><thead><tr><th>Area</th><th>Decision</th><th>Failure posture</th></tr></thead><tbody>
+<tr><td>Rubric</td><td>Optional pre-round proposals and mechanically reconciled chair merge.</td><td>Hard-stop before Round 1; retain rejection artifact.</td></tr>
+<tr><td>Scores</td><td>Strict 1-5 machine tokens with missing cells rendered partial.</td><td>Bad cell degrades; valid review remains.</td></tr>
+<tr><td>Echo</td><td>Advisory low/moderate/high/not-computed indicator.</td><td>Never changes the verdict.</td></tr>
+<tr><td>Evidence</td><td>Mechanically verified only against persisted source documents.</td><td>Refuted/stale stays visible; unsupported remains unverified.</td></tr>
+<tr><td>Revision</td><td>Immutable child session and source/verdict hash lineage.</td><td>Mismatch refuses; parent remains untouched.</td></tr>
+<tr><td>Endorsement</td><td>Per-edit endorse/object/abstain by non-revision seats.</td><td>Failed seat becomes abstain; no false board-endorsed label.</td></tr>
+</tbody></table></section>
+
+<section id="amendments"><h2>Amendments</h2><p class="muted">Append plan-review and execution changes here; newest entries remain at the bottom.</p><details><summary>2026-07-17T07:44:00-07:00 — First adversarial review blockers incorporated</summary><p>Defined exact initial source-byte consent versus disclosed provider-derived phases; blocked immutable-field and artifact-root mutation; required SQLite CAS/idempotency instead of process-local locks; specified partial score comparability; unified evidence statuses and truncated/stale semantics; defined explicit v1/v2 dispatch and lifecycle eligibility; synchronized the Markdown source plan; added typed amendment operations, versioned pricing, presentation-only severity, and stored-XSS defenses for redline HTML.</p></details><details><summary>2026-07-17T07:52:00-07:00 — Independent security skeptic blockers incorporated</summary><p>Extended the trust boundary to every advisory route, replaced vague exact-egress language with immutable final CLI spawn envelopes, required revision-checked SQLite writes for every writer plus a recoverable operation journal, changed amendment identity to local actor, and selected structured React rendering plus sandboxed/attachment-only HTML delivery.</p></details><details><summary>2026-07-17T08:00:00-07:00 — Plan approved</summary><p>The protocol reviewer and independent security skeptic both returned clean second passes. Canonical renderer checks and diff hygiene passed. Phase 2 modularization is now in progress.</p></details><details open><summary>2026-07-17 — Foundation and pure modules passing</summary><p>The active suite reached 182/182 passing tests. Session CAS, operation journaling, route ownership, exact spawn envelopes, source documents, rubric/scorecard/convergence, echo/profile/estimate, evidence, and pure immutable-lifecycle modules are implemented. Formal v2 runtime, lifecycle persistence, artifact expansion, and browser evidence remain in progress.</p></details></section>
+</main></body></html>

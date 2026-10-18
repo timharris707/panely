@@ -39,6 +39,9 @@ test("buildProjectContext selects relevant files and redacts the absolute root",
   assert.ok(result.selectedFiles.some((file) => file.path === "src/app/checkout.ts"));
   assert.ok(result.selectedFiles.some((file) => file.path === "src/app/checkout.test.ts"));
   assert.ok(result.selectedFiles.some((file) => file.path === "package.json"));
+  assert.ok(result.sourceDocuments.some((document) => document.label === "src/app/checkout.ts"));
+  assert.ok(result.sourceDocuments.every((document) => document.kind === "local-project"));
+  assert.ok(result.sourceDocuments.every((document) => /^[a-f0-9]{64}$/.test(document.contentHash)));
   assert.equal(result.referenceContext.includes(root), false);
   assert.equal(result.referenceContext.includes("src/app/checkout.ts"), true);
   assert.equal(result.referenceContext.length <= result.budgetChars, true);

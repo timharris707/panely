@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import path from "path";
 import { sessionFileStore as fs } from "@/lib/advisory-session-store";
 import { spawnAdvisoryAgentWithRetry } from "@/lib/advisory-agent";
+import { sessionAccessError } from "@/lib/advisory/session-route-access";
 
 const DATA_DIR = path.join(process.cwd(), "data", "advisory");
 
@@ -19,6 +20,8 @@ export async function GET(
   }
 
   const session = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+  const accessError = sessionAccessError(session, "read");
+  if (accessError) return accessError;
   return NextResponse.json({ insights: session.insights || null });
 }
 
@@ -36,6 +39,8 @@ export async function POST(
   }
 
   const session = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+  const accessError = sessionAccessError(session, "egress");
+  if (accessError) return accessError;
   const events = session.events || [];
 
   // Build conversation text
@@ -162,6 +167,8 @@ export async function PATCH(
 
   const raw = fs.readFileSync(filePath, "utf-8");
   const session = JSON.parse(raw);
+  const accessError = sessionAccessError(session, "mutate");
+  if (accessError) return accessError;
 
   if (!session.insights?.actionItems?.[actionIndex]) {
     return NextResponse.json({ error: "Action item not found" }, { status: 404 });

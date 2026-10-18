@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import path from "path";
+import { mkdirSync } from "node:fs";
 import { sessionFileStore as fs } from "@/lib/advisory-session-store";
 import { AGENT_CONFIGS } from "@/config/agents";
 import { spawnAdvisoryAgentWithRetry, type SpawnAdvisoryAgentResult } from "@/lib/advisory-agent";
@@ -33,6 +34,21 @@ import {
   shouldRunFormalRoundThree,
 } from "@/lib/advisory/formal-board";
 import {
+  buildFormalV2Estimate,
+  buildFormalV2RoundOnePrompts,
+  buildFormalV2RubricChairPrompts,
+  buildFormalV2RubricProposalPrompts,
+  computeFormalV2Quality,
+  formalV2MachineContract,
+  formalV2OutputFile,
+  guardFormalV2Envelope,
+  parseFormalRubricChair,
+  parseFormalRubricProposal,
+} from "@/lib/advisory/formal-board-v2";
+import { decideFormalRubricAttempt, mintFormalRubricProposals } from "@/lib/advisory/formal-rubric";
+import type { FormalRubric } from "@/lib/advisory/formal-rubric";
+import { parseFormalSignals } from "@/lib/advisory/formal-signals";
+import {
   buildFormalHandoffData,
   buildFormalRunMetadata,
   formalVerdictArtifactName,
@@ -43,8 +59,11 @@ import { allRequiredFormalArtifactsExist, getFormalArtifactRoot, missingRequired
 import { buildSourcePacket } from "@/lib/advisory/source-packet";
 import { completeRunStep, createRunStep, failRunStep } from "@/lib/advisory/run-ledger";
 import { formalStepKey, hasCompletedRoundArtifact } from "@/lib/advisory/formal-resume";
+import { requireKnownFormalState } from "@/lib/advisory/formal-protocol";
 import { getCurrentUser } from "@/lib/local-user";
-import type { AdvisoryRunAttempt, AdvisoryRunStep, AdvisorySession, FormalBoardConvergence, FormalBoardState } from "@/types/advisory";
+import { evaluateSessionAccess } from "@/lib/advisory/session-access";
+import type { AdvisoryRunAttempt, AdvisoryRunStep, AdvisorySession, FormalBoardConvergence, FormalBoardState, FormalBoardVerdict } from "@/types/advisory";
+import type { CliSpawnEnvelope } from "@/lib/ai/spawn-envelope";
 
 const DATA_DIR = path.join(process.cwd(), "data", "advisory");
 const MEMORY_FILE = path.join(DATA_DIR, "agent-memory.json");
@@ -240,17 +259,11 @@ function resolveModel(sessionModel?: string): { model: string; thinking?: boolea
 
 // ─── Agent spawning ──────────────────────────────────────────────────────────
 
-// Session ID extracted from the active file path context
-let _activeSessionId = "";
-
-function setActiveSessionId(sessionId: string) {
-  _activeSessionId = sessionId;
-}
-
 /**
  * Generate one advisory agent turn through the configured model router.
  */
 async function callClaude(
+  sessionId: string,
   systemPrompt: string,
   userPrompt: string,
   modelStr: string,
@@ -265,7 +278,7 @@ async function callClaude(
       ? "medium"
       : undefined;
   const result = await spawnAdvisoryAgentWithRetry({
-    sessionId: _activeSessionId,
+    sessionId,
     agentId: agentId || "system",
     systemPrompt,
     userPrompt,
@@ -277,13 +290,15 @@ async function callClaude(
 }
 
 async function callAgent(
+  sessionId: string,
   systemPrompt: string,
   userPrompt: string,
   modelStr: string,
   thinking: boolean | string = false,
   _maxTokensOverride?: number,
   agentId?: string,
-  onTextChunk?: (chunk: string) => void
+  onTextChunk?: (chunk: string) => void,
+  execution?: { workingDirectory?: string; outputFile?: string; onSpawnEnvelope?: (envelope: CliSpawnEnvelope) => void }
 ): Promise<SpawnAdvisoryAgentResult> {
   const thinkingLevel =
     typeof thinking === "string"
@@ -292,7 +307,7 @@ async function callAgent(
       ? "medium"
       : undefined;
   return spawnAdvisoryAgentWithRetry({
-    sessionId: _activeSessionId,
+    sessionId,
     agentId: agentId || "system",
     systemPrompt,
     userPrompt,
@@ -300,6 +315,9 @@ async function callAgent(
     thinkingLevel,
     model: modelStr,
     onTextChunk,
+    workingDirectory: execution?.workingDirectory,
+    outputFile: execution?.outputFile,
+    onSpawnEnvelope: execution?.onSpawnEnvelope,
   });
 }
 
@@ -509,6 +527,7 @@ function buildHistoryString(
  * Stores the title in the session JSON.
  */
 async function generateSessionTitle(
+  sessionId: string,
   filePath: string,
   topic: string,
   firstEvents: Array<{ speaker: string; text: string }>,
@@ -547,6 +566,7 @@ Example good titles:
 - Panely Artifact Workflow Review`;
 
     const titleRaw = await callClaude(
+      sessionId,
       "You are a concise title generator. Output only the title, nothing else.",
       titlePrompt,
       model,
@@ -861,8 +881,9 @@ export async function POST(
       return NextResponse.json({ error: `Failed to read session: ${String(parseErr)}` }, { status: 500 });
     }
     const user = await getCurrentUser();
-    if (typeof session.userId === "string" && session.userId !== user.id) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const access = evaluateSessionAccess(session, user.id, "egress");
+    if (!access.allowed) {
+      return NextResponse.json({ error: access.message, code: access.code }, { status: access.status });
     }
 
     const {
@@ -895,13 +916,11 @@ export async function POST(
 
     // Run asynchronously — return immediately so the client can start polling
   const runConversation = async () => {
-    // Set session ID for real agent spawning
-    setActiveSessionId(id);
     setRunInProgress(filePath, true);
     try {
         if (mode === "roundtable") {
           await runRoundtable(
-            filePath, session, topic as string, agents as string[],
+            id, filePath, session, topic as string, agents as string[],
             personaOverlays as Record<string, string> | string[] | undefined,
             rounds as number | string, pacing as string, resolvedModel, thinking, resolvedLength,
             sessionReferenceContext as string | undefined,
@@ -914,7 +933,7 @@ export async function POST(
           );
         } else if (mode === "competitive") {
           await runCompetitive(
-            filePath, session, topic as string, agents as string[],
+            id, filePath, session, topic as string, agents as string[],
             personaOverlays as Record<string, string> | string[] | undefined,
             pacing as string, resolvedModel, thinking, resolvedLength,
             sessionReferenceContext as string | undefined,
@@ -927,7 +946,7 @@ export async function POST(
           );
         } else if (mode === "formal-board") {
           await runFormalBoard(
-            filePath, session, topic as string, agents as string[],
+            id, filePath, session, topic as string, agents as string[],
             personaOverlays as Record<string, string> | string[] | undefined,
             pacing as string, resolvedModel, thinking, resolvedLength,
             sessionReferenceContext as string | undefined,
@@ -1056,6 +1075,7 @@ You speak with authority but fairness. You don't dominate — you guide. Your jo
 // ─── FORMAL BOARD REVIEW mode ───────────────────────────────────────────────
 
 async function runFormalBoard(
+  sessionId: string,
   filePath: string,
   session: Record<string, unknown>,
   topic: string,
@@ -1074,11 +1094,13 @@ async function runFormalBoard(
   agentThinkingLevels?: Record<string, string>
 ) {
   const sourcePacket = buildSourcePacket({ topic, referenceContext });
-  const existingFormalBoard = session.formalBoard as FormalBoardState | undefined;
-  if (existingFormalBoard?.protocol === "advisory-board/formal@1" && existingFormalBoard.sourcePacketHash !== sourcePacket.hash) {
+  const existingFormalBoard = session.formalBoard
+    ? requireKnownFormalState(session.formalBoard)
+    : undefined;
+  if (existingFormalBoard && existingFormalBoard.sourcePacketHash !== sourcePacket.hash) {
     throw new Error("Formal Board source packet hash changed. Refusing to resume against different source material.");
   }
-  let formalBoard = existingFormalBoard?.protocol === "advisory-board/formal@1"
+  let formalBoard = existingFormalBoard
     ? existingFormalBoard
     : createFormalBoardState({
         sessionId: String(session.id || path.basename(filePath, ".json")),
@@ -1090,6 +1112,12 @@ async function runFormalBoard(
   if (!formalBoard.isolation) {
     formalBoard = { ...formalBoard, isolation: defaultFormalBoardIsolation() };
   }
+  const isV2 = formalBoard.protocol === "advisory-board/formal@2";
+  const requireV2State = () => {
+    if (formalBoard.protocol !== "advisory-board/formal@2") throw new Error("Formal Board v2 state required.");
+    return formalBoard;
+  };
+  if (isV2) mkdirSync(requireV2State().workingDirectory, { recursive: true, mode: 0o700 });
 
   updateSessionRecord(filePath, (current) => {
     current.formalBoard = formalBoard;
@@ -1107,17 +1135,21 @@ async function runFormalBoard(
 
   const updateFormalBoard = (updater: (state: FormalBoardState) => FormalBoardState) => {
     updateSessionRecord(filePath, (current) => {
-      const state = (current.formalBoard as FormalBoardState | undefined) || formalBoard;
+      const persisted = current.formalBoard ? requireKnownFormalState(current.formalBoard) : undefined;
+      if (persisted && persisted.protocol !== formalBoard.protocol) {
+        throw new Error("Formal Board protocol changed during execution; refusing cross-version mutation.");
+      }
+      const state = persisted || formalBoard;
       formalBoard = updater(state);
       current.formalBoard = formalBoard;
     });
     writeFormalStateSnapshot(formalBoard);
   };
 
-  const sessionId = String(session.id || path.basename(filePath, ".json"));
+  const artifactSessionId = String(session.id || path.basename(filePath, ".json"));
   const artifactSession = (state: FormalBoardState, status: AdvisorySession["status"] = "completed"): AdvisorySession => ({
     ...(session as unknown as AdvisorySession),
-    id: sessionId,
+    id: artifactSessionId,
     topic,
     mode: "formal-board",
     agents,
@@ -1127,6 +1159,63 @@ async function runFormalBoard(
   });
   let stepIndex = Array.isArray(session.runSteps) ? session.runSteps.length : 0;
   const formalConvergence = (session.formalConvergence as FormalBoardConvergence | undefined) || "auto";
+
+  const v2Execution = (phase: "rubric" | "round-1" | "rebuttal" | "convergence" | "chair", agentId: string, contentClass: "direct-source-or-user" | "provider-derived") => {
+    if (!isV2) return undefined;
+    return {
+      workingDirectory: requireV2State().workingDirectory,
+      outputFile: formalV2OutputFile(requireV2State().workingDirectory, phase, agentId),
+      onSpawnEnvelope: (envelope: CliSpawnEnvelope) => {
+        const preview = guardFormalV2Envelope({ state: requireV2State(), envelope, phase, agentId, contentClass });
+        updateFormalBoard((state) => state.protocol === "advisory-board/formal@2"
+          ? { ...state, egress: { ...state.egress, previews: [...state.egress.previews.filter((item) => !(item.phase === phase && item.agentId === agentId)), preview] } }
+          : state);
+      },
+    };
+  };
+
+  if (isV2 && requireV2State().rubricRequested && !requireV2State().rubric) {
+    const usable = [] as ReturnType<typeof parseFormalRubricProposal>[];
+    for (const agentId of agents) {
+      const identity = getSessionAgentIdentity(session, agentId);
+      const prompts = buildFormalV2RubricProposalPrompts({ agentId, role: identity.role, sourcePacket });
+      const agentModel = resolveModel(agentModelOverrides?.[agentId] || model).model;
+      try {
+        const result = await callAgent(sessionId, prompts.systemPrompt, prompts.userPrompt, agentModel, false, 1024, agentId, undefined, v2Execution("rubric", agentId, "direct-source-or-user"));
+        usable.push(parseFormalRubricProposal(result.text, agentId));
+        writeFormalArtifact(formalBoard, `rubric/proposal-${safeArtifactName(agentId)}.json`, result.text);
+      } catch (error) {
+        writeFormalArtifact(formalBoard, `rubric/proposal-${safeArtifactName(agentId)}-rejected.json`, JSON.stringify({ error: String(error) }, null, 2));
+      }
+    }
+    if (usable.length < 2) throw new Error("Formal Board v2 rubric refused: fewer than two usable proposals survived.");
+    const proposals = mintFormalRubricProposals(usable);
+    let errors: string[] | undefined;
+    let acceptedRubric: FormalRubric | undefined;
+    const rejections: Array<{ attempt: number; output: string; errors: string[] }> = [];
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const prompts = buildFormalV2RubricChairPrompts({ proposals, errors });
+      const chairModel = resolveModel(model).model;
+      const result = await callAgent(sessionId, prompts.systemPrompt, prompts.userPrompt, chairModel, false, 2048, "formal-rubric-chair", undefined, v2Execution("chair", "formal-rubric-chair", "provider-derived"));
+      const validation = parseFormalRubricChair(result.text, proposals);
+      const decision = decideFormalRubricAttempt(validation, attempt, 2);
+      if (decision.action === "accept") { acceptedRubric = decision.rubric; break; }
+      errors = decision.errors;
+      rejections.push({ attempt, output: result.text, errors: decision.errors });
+      if (decision.action === "refuse") break;
+    }
+    if (!acceptedRubric) {
+      updateFormalBoard((state) => state.protocol === "advisory-board/formal@2" ? { ...state, rubricRejections: rejections } : state);
+      writeFormalArtifact(formalBoard, "rubric-rejections.json", JSON.stringify(rejections, null, 2));
+      throw new Error(`Formal Board v2 rubric refused after bounded retry: ${errors?.join("; ") || "invalid chair output"}`);
+    }
+    updateFormalBoard((state) => state.protocol === "advisory-board/formal@2" ? { ...state, rubric: acceptedRubric, rubricRejections: rejections } : state);
+    writeFormalArtifact(formalBoard, "rubric.json", JSON.stringify(acceptedRubric, null, 2));
+    if (rejections.length) writeFormalArtifact(formalBoard, "rubric-rejections.json", JSON.stringify(rejections, null, 2));
+    // Round 1 includes the minted rubric in its exact envelope, so it requires
+    // a second preview/accept step. The dedicated acceptance route resumes it.
+    throw new Error("AWAITING_FORMAL_ROUND1_EGRESS_CONSENT");
+  }
 
   if (!formalBoard.rounds.some((artifact) => artifact.round === 1)) {
     appendEvent(filePath, {
@@ -1155,12 +1244,15 @@ async function runFormalBoard(
     const agentModel = resolveModel(agentModelOverrides?.[agentId] || model).model;
     const agentThinking = agentThinkingLevels?.[agentId] || (thinking ? "medium" : undefined);
     const eventId = `evt_formal_r1_${agentId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const systemPrompt = buildFormalRoundOneSystemPrompt({
-      agentName: agentId,
+    const v2Prompts = isV2 ? buildFormalV2RoundOnePrompts({
+      agentId,
       role: identity.role,
-      responseInstruction: RESPONSE_LENGTH_CONFIG[agentLength].instruction,
-    });
-    const userPrompt = buildFormalRoundOneUserPrompt(sourcePacket);
+      responseInstruction: "Give a focused, evidence-aware review.",
+      sourcePacket,
+      state: requireV2State(),
+    }) : null;
+    const systemPrompt = v2Prompts?.systemPrompt || buildFormalRoundOneSystemPrompt({ agentName: agentId, role: identity.role, responseInstruction: RESPONSE_LENGTH_CONFIG[agentLength].instruction });
+    const userPrompt = v2Prompts?.userPrompt || buildFormalRoundOneUserPrompt(sourcePacket);
 
     appendEvent(filePath, {
       id: eventId,
@@ -1192,13 +1284,15 @@ async function runFormalBoard(
 
     try {
       const result = await callAgent(
+        sessionId,
         systemPrompt,
         userPrompt,
         agentModel,
         agentThinking || false,
         RESPONSE_LENGTH_CONFIG[agentLength].maxTokens,
         agentId,
-        streamUpdater.append
+        streamUpdater.append,
+        v2Execution("round-1", agentId, "direct-source-or-user")
       );
       const completed = completeAttempt(filePath, attemptId, { status: "succeeded", modelSource: result.model });
       updateRunStepRecord(filePath, step?.id, (runStep) => completeRunStep({
@@ -1220,6 +1314,7 @@ async function runFormalBoard(
         text: result.text,
         model: result.model,
         attemptId,
+        ...(isV2 ? { signals: parseFormalSignals(result.text, requireV2State().rubric?.criteria.map((criterion) => criterion.id)) } : {}),
       }));
       writeFormalArtifact(formalBoard, `round-1/${safeArtifactName(agentId)}.md`, result.text);
     } catch (err) {
@@ -1289,16 +1384,20 @@ async function runFormalBoard(
       const agentModel = resolveModel(agentModelOverrides?.[agentId] || model).model;
       const agentThinking = agentThinkingLevels?.[agentId] || (thinking ? "medium" : undefined);
       const eventId = `evt_formal_r2_${agentId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const systemPrompt = buildFormalRoundTwoSystemPrompt({
+      let systemPrompt = buildFormalRoundTwoSystemPrompt({
         agentName: agentId,
         role: identity.role,
         responseInstruction: RESPONSE_LENGTH_CONFIG[agentLength].instruction,
       });
-      const userPrompt = buildFormalRoundTwoUserPrompt({
+      let userPrompt = buildFormalRoundTwoUserPrompt({
         topic,
         sourcePacketHash: sourcePacket.hash,
         roundOneArtifacts: successfulRoundOne,
       });
+      if (isV2) {
+        systemPrompt = `${systemPrompt.replace("advisory-board/formal@1", "advisory-board/formal@2")}\n${formalV2MachineContract(requireV2State())}`;
+        userPrompt = `Source packet SHA-256: ${sourcePacket.hash}\n\nProvider-derived Round 1 board packet:\n\n${roundTwoBoardPacket}`;
+      }
 
       appendEvent(filePath, {
         id: eventId,
@@ -1330,13 +1429,15 @@ async function runFormalBoard(
 
       try {
         const result = await callAgent(
+          sessionId,
           systemPrompt,
           userPrompt,
           agentModel,
           agentThinking || false,
           RESPONSE_LENGTH_CONFIG[agentLength].maxTokens,
           agentId,
-          streamUpdater.append
+          streamUpdater.append,
+          v2Execution("rebuttal", agentId, "provider-derived")
         );
         const completed = completeAttempt(filePath, attemptId, { status: "succeeded", modelSource: result.model });
         updateRunStepRecord(filePath, step?.id, (runStep) => completeRunStep({
@@ -1358,6 +1459,7 @@ async function runFormalBoard(
           text: result.text,
           model: result.model,
           attemptId,
+          ...(formalBoard.protocol === "advisory-board/formal@2" ? { signals: parseFormalSignals(result.text, formalBoard.rubric?.criteria.map((criterion) => criterion.id)) } : {}),
         }));
         writeFormalArtifact(formalBoard, `round-2/${safeArtifactName(agentId)}.md`, result.text);
       } catch (err) {
@@ -1390,7 +1492,16 @@ async function runFormalBoard(
     }
   }
 
-  const roundThreeDecision = shouldRunFormalRoundThree(formalBoard, formalConvergence);
+  if (formalBoard.protocol === "advisory-board/formal@2") {
+    const quality = computeFormalV2Quality(formalBoard);
+    updateFormalBoard((state) => state.protocol === "advisory-board/formal@2" ? { ...state, rounds: quality.rounds, scorecard: quality.scorecard, convergenceDecision: quality.convergenceDecision, echo: quality.echo, estimate: state.estimate || buildFormalV2Estimate(state) } : state);
+    if (quality.scorecard) writeFormalArtifact(formalBoard, "scorecard.json", JSON.stringify(quality.scorecard, null, 2));
+    writeFormalArtifact(formalBoard, "echo.json", JSON.stringify(quality.echo, null, 2));
+    writeFormalArtifact(formalBoard, "estimate.json", JSON.stringify(formalBoard.estimate || buildFormalV2Estimate(formalBoard), null, 2));
+  }
+  const roundThreeDecision = formalBoard.protocol === "advisory-board/formal@2"
+    ? formalBoard.convergenceDecision || computeFormalV2Quality(formalBoard).convergenceDecision
+    : shouldRunFormalRoundThree(formalBoard, formalConvergence);
   if (roundThreeDecision.run) {
     const continuityAgents = sameSeatContinuityForRounds(formalBoard, [1, 2]);
     const roundThreeBoardPacket = formalBoard.rounds
@@ -1430,16 +1541,20 @@ async function runFormalBoard(
       const agentModel = resolveModel(agentModelOverrides?.[agentId] || model).model;
       const agentThinking = agentThinkingLevels?.[agentId] || (thinking ? "medium" : undefined);
       const eventId = `evt_formal_r3_${agentId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const systemPrompt = buildFormalRoundThreeSystemPrompt({
+      let systemPrompt = buildFormalRoundThreeSystemPrompt({
         agentName: agentId,
         role: identity.role,
         responseInstruction: RESPONSE_LENGTH_CONFIG[agentLength].instruction,
       });
-      const userPrompt = buildFormalRoundThreeUserPrompt({
+      let userPrompt = buildFormalRoundThreeUserPrompt({
         topic,
         sourcePacketHash: sourcePacket.hash,
         artifacts: formalBoard.rounds,
       });
+      if (isV2) {
+        systemPrompt = `${systemPrompt.replace("advisory-board/formal@1", "advisory-board/formal@2")}\n${formalV2MachineContract(requireV2State())}`;
+        userPrompt = `Source packet SHA-256: ${sourcePacket.hash}\n\nProvider-derived prior board packet:\n\n${roundThreeBoardPacket}`;
+      }
 
       appendEvent(filePath, {
         id: eventId,
@@ -1471,13 +1586,15 @@ async function runFormalBoard(
 
       try {
         const result = await callAgent(
+          sessionId,
           systemPrompt,
           userPrompt,
           agentModel,
           agentThinking || false,
           RESPONSE_LENGTH_CONFIG[agentLength].maxTokens,
           agentId,
-          streamUpdater.append
+          streamUpdater.append,
+          v2Execution("convergence", agentId, "provider-derived")
         );
         const completed = completeAttempt(filePath, attemptId, { status: "succeeded", modelSource: result.model });
         updateRunStepRecord(filePath, step?.id, (runStep) => completeRunStep({
@@ -1499,6 +1616,7 @@ async function runFormalBoard(
           text: result.text,
           model: result.model,
           attemptId,
+          ...(formalBoard.protocol === "advisory-board/formal@2" ? { signals: parseFormalSignals(result.text, formalBoard.rubric?.criteria.map((criterion) => criterion.id)) } : {}),
         }));
         writeFormalArtifact(formalBoard, `round-3/${safeArtifactName(agentId)}.md`, result.text);
       } catch (err) {
@@ -1549,12 +1667,21 @@ async function runFormalBoard(
   }
 
   updateFormalBoard((state) => setFormalBoardPhase(state, "synthesis"));
-  const synthesisPrompt = buildFormalSynthesisPrompt({
+  let synthesisPrompt = buildFormalSynthesisPrompt({
     topic,
     sourcePacketHash: sourcePacket.hash,
     artifacts: formalBoard.rounds,
     seats: formalBoard.seats,
   });
+  if (formalBoard.protocol === "advisory-board/formal@2") {
+    const quality = computeFormalV2Quality(formalBoard);
+    updateFormalBoard((state) => state.protocol === "advisory-board/formal@2" ? { ...state, rounds: quality.rounds, scorecard: quality.scorecard, convergenceDecision: quality.convergenceDecision, echo: quality.echo, estimate: state.estimate || buildFormalV2Estimate(state) } : state);
+    synthesisPrompt = synthesisPrompt.replace(`Topic: ${topic}\n`, "");
+    writeFormalArtifact(formalBoard, "egress.json", JSON.stringify(formalBoard.egress, null, 2));
+    if (quality.scorecard) writeFormalArtifact(formalBoard, "scorecard.json", JSON.stringify(quality.scorecard, null, 2));
+    writeFormalArtifact(formalBoard, "echo.json", JSON.stringify(quality.echo, null, 2));
+    writeFormalArtifact(formalBoard, "estimate.json", JSON.stringify(formalBoard.estimate || buildFormalV2Estimate(formalBoard), null, 2));
+  }
   const synthesisAgentId = "formal-board-clerk";
   const synthesisModelId = resolveModel(model).model;
   const debatingModels = new Set(agents.map((agentId) => modelComparisonKey(resolveModel(agentModelOverrides?.[agentId] || model).model)));
@@ -1583,12 +1710,15 @@ async function runFormalBoard(
   setThinkingAgent(filePath, synthesisAgentId);
   try {
     const result = await callAgent(
+      sessionId,
       "You are the Formal Board clerk. Synthesize the board faithfully without inventing evidence.",
       synthesisPrompt,
       synthesisModelId,
       synthesisThinking || false,
       RESPONSE_LENGTH_CONFIG[responseLength].maxTokens,
-      synthesisAgentId
+      synthesisAgentId,
+      undefined,
+      v2Execution("chair", synthesisAgentId, "provider-derived")
     );
     synthesisText = result.text;
     synthesisModel = result.model;
@@ -1612,7 +1742,7 @@ async function runFormalBoard(
   }
 
   const title = typeof session.title === "string" && session.title.trim() ? session.title.trim() : topic.slice(0, 90);
-  const verdict = buildFormalVerdict({
+  const legacyVerdict = buildFormalVerdict({
     topic,
     title,
     synthesisText,
@@ -1620,7 +1750,22 @@ async function runFormalBoard(
     synthesisNeutrality,
     synthesisProducer: synthesisAgentId,
   });
-  const completedFormalBoard = {
+  const verdict: FormalBoardVerdict = formalBoard.protocol === "advisory-board/formal@2"
+    ? {
+        ...legacyVerdict,
+        schema: "advisory-board/verdict@2",
+        findings: legacyVerdict.blockers.map((finding, index) => ({
+          id: `f${index + 1}`,
+          severity: "high" as const,
+          title: finding.title,
+          body: finding.body,
+          evidenceReceiptIds: [],
+        })),
+      }
+    : legacyVerdict;
+  const completedFormalBoard: FormalBoardState = formalBoard.protocol === "advisory-board/formal@2"
+    ? { ...setFormalBoardPhase(formalBoard, "complete"), verdict: verdict.schema === "advisory-board/verdict@2" ? verdict : { ...legacyVerdict, schema: "advisory-board/verdict@2", findings: [] } }
+    : {
     ...setFormalBoardPhase(formalBoard, "complete"),
     verdict,
   };
@@ -1709,6 +1854,7 @@ async function runFormalBoard(
 // ─── ROUNDTABLE mode ──────────────────────────────────────────────────────────
 
 async function runRoundtable(
+  sessionId: string,
   filePath: string,
   session: Record<string, unknown>,
   topic: string,
@@ -1783,7 +1929,7 @@ Open the session now. Frame the agenda: what are the key questions we need to an
     let openingError = false;
     setThinkingAgent(filePath, moderatorId);
     try {
-      const result = await callAgent(modSystemPrompt, openingPrompt, model, thinking, openingMaxTokens, moderatorId);
+      const result = await callAgent(sessionId, modSystemPrompt, openingPrompt, model, thinking, openingMaxTokens, moderatorId);
       openingText = result.text;
       openingModel = result.model;
       openingDurationMs = completeAttempt(filePath, openingAttemptId, { status: "succeeded", modelSource: result.model })?.durationMs;
@@ -1889,6 +2035,7 @@ Open the session now. Frame the agenda: what are the key questions we need to an
       setThinkingAgent(filePath, agentId);
       try {
         const result = await callAgent(
+          sessionId,
           systemPrompt,
           userPrompt,
           agentModel,
@@ -1931,7 +2078,7 @@ Open the session now. Frame the agenda: what are the key questions we need to an
         (e: { type: string; text: string; speaker: string; role?: string }) =>
           e.type === "worker" || e.type === "supervisor" || e.role === "moderator"
       );
-      generateSessionTitle(filePath, topic, firstRoundEvents, model).catch(console.warn);
+      generateSessionTitle(sessionId, filePath, topic, firstRoundEvents, model).catch(console.warn);
     }
 
     // ── Moderator interjection between rounds ─────────────────────────────────
@@ -1965,7 +2112,7 @@ Open the session now. Frame the agenda: what are the key questions we need to an
       let interjectError = false;
       setThinkingAgent(filePath, moderatorId);
       try {
-        const result = await callAgent(modSystemPrompt, interjectPrompt, model, thinking, interjectMaxTokens, moderatorId);
+        const result = await callAgent(sessionId, modSystemPrompt, interjectPrompt, model, thinking, interjectMaxTokens, moderatorId);
         interjectText = result.text;
         interjectModel = result.model;
         interjectDurationMs = completeAttempt(filePath, interjectAttemptId, { status: "succeeded", modelSource: result.model })?.durationMs;
@@ -2054,6 +2201,7 @@ Open the session now. Frame the agenda: what are the key questions we need to an
   let summaryError = false;
   try {
     const result = await callAgent(
+      sessionId,
       finalSystemPrompt,
       summaryPrompt,
       summaryModelId,
@@ -2108,6 +2256,7 @@ Open the session now. Frame the agenda: what are the key questions we need to an
 // ─── COMPETITIVE IDEATION mode ──────────────────────────────────────────────
 
 async function runCompetitive(
+  sessionId: string,
   filePath: string,
   session: Record<string, unknown>,
   topic: string,
@@ -2336,7 +2485,7 @@ ${pitchSummary}
       model: agentModel,
     });
     try {
-      const result = await callAgent(systemPrompt, userPrompt, agentModel, agentThinking || false, RESPONSE_LENGTH_CONFIG[agentLength].maxTokens, agentId);
+      const result = await callAgent(sessionId, systemPrompt, userPrompt, agentModel, agentThinking || false, RESPONSE_LENGTH_CONFIG[agentLength].maxTokens, agentId);
       text = result.text;
       spawnedModel = result.model;
       durationMs = completeAttempt(filePath, attemptId, { status: "succeeded", modelSource: result.model })?.durationMs;
@@ -2391,7 +2540,7 @@ ${pitchSummary}
   const pitchEvents = (afterPitchSession.events || []).filter(
     (e: { type: string }) => e.type === "worker"
   );
-  generateSessionTitle(filePath, topic, pitchEvents, model).catch(console.warn);
+  generateSessionTitle(sessionId, filePath, topic, pitchEvents, model).catch(console.warn);
 
   // ─── ROUND 2: CRITIQUE ────────────────────────────────────────────────────
 
@@ -2432,7 +2581,7 @@ ${pitchSummary}
       model: agentModel,
     });
     try {
-      const result = await callAgent(systemPrompt, userPrompt, agentModel, agentThinking || false, RESPONSE_LENGTH_CONFIG[agentLength].maxTokens, agentId);
+      const result = await callAgent(sessionId, systemPrompt, userPrompt, agentModel, agentThinking || false, RESPONSE_LENGTH_CONFIG[agentLength].maxTokens, agentId);
       text = result.text;
       spawnedModel = result.model;
       durationMs = completeAttempt(filePath, attemptId, { status: "succeeded", modelSource: result.model })?.durationMs;
@@ -2519,7 +2668,7 @@ ${pitchSummary}
       model: agentModel,
     });
     try {
-      const result = await callAgent(systemPrompt, userPrompt, agentModel, agentThinking || false, 512, agentId);
+      const result = await callAgent(sessionId, systemPrompt, userPrompt, agentModel, agentThinking || false, 512, agentId);
       text = result.text;
       spawnedModel = result.model;
       durationMs = completeAttempt(filePath, attemptId, { status: "succeeded", modelSource: result.model })?.durationMs;
@@ -2657,7 +2806,7 @@ Deliver the final verdict and action plan.`;
   let summaryError = false;
   setThinkingAgent(filePath, "Henry");
   try {
-    const result = await callAgent(summarySystemPrompt, summaryUserPrompt, summaryModelId, summaryThinking || false, lengthMaxTokens, "Henry");
+    const result = await callAgent(sessionId, summarySystemPrompt, summaryUserPrompt, summaryModelId, summaryThinking || false, lengthMaxTokens, "Henry");
     summaryText = result.text;
     summaryModel = result.model;
     summaryDurationMs = completeAttempt(filePath, summaryAttemptId, { status: "succeeded", modelSource: result.model })?.durationMs;

@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan — Panely Decision Quality and Lifecycle Release</title>
+<style>
+:root{
+  --bg:#070b12; --surface:#0e1622; --surface-2:#101a28; --nested:#0b131e;
+  --line:rgba(125,246,255,0.10); --line-2:rgba(125,246,255,0.18);
+  --text:#e7eef6; --muted:#94a3b6; --faint:#62718a;
+  --cyan:#22d3ee; --cyan-br:#7df9ff; --cyan-dp:#0a83ab;
+  --amber:#f5a524; --coral:#fb7185; --green:#34d399;
+  --radius:14px;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:radial-gradient(1100px 560px at 50% -220px,#0f1b2c 0%,#070b12 58%),var(--bg);
+  color:var(--text); font-family:var(--sans); line-height:1.6;
+  -webkit-font-smoothing:antialiased; padding:40px 20px 80px;
+}
+.wrap{max-width:940px;margin:0 auto}
+a{color:var(--cyan-br);text-decoration:none}
+.top-accent{height:3px;border-radius:3px;margin-bottom:26px;
+  background:linear-gradient(90deg,transparent,var(--cyan-dp),var(--cyan),var(--cyan-br),var(--cyan),transparent);
+  opacity:.8}
+.title{display:flex;align-items:center;gap:13px;font-size:27px;font-weight:600;letter-spacing:-.015em;margin:0}
+.title .dot{width:13px;height:13px;border-radius:50%;background:var(--cyan);
+  box-shadow:0 0 0 4px rgba(34,211,238,.14),0 0 18px 2px rgba(34,211,238,.55);flex:none}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 6px}
+.canon{font-size:12.5px;color:var(--faint);margin-top:6px}
+.canon b{color:var(--muted);font-weight:500}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:999px;
+  font-size:12px;font-weight:500;border:1px solid var(--line-2);color:var(--muted);white-space:nowrap}
+.pill.mono{font-family:var(--mono);font-size:11.5px;background:rgba(34,211,238,.08);
+  color:var(--cyan-br);border-color:rgba(34,211,238,.28)}
+.pill.rel{color:#cdd8e6;border-color:var(--line-2)}
+.pill.amber{color:var(--amber);border-color:rgba(245,165,36,.35);background:rgba(245,165,36,.07)}
+.summary{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:18px 20px;margin:22px 0}
+.summary-row{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.count{font-size:15px;color:var(--muted)}
+.count b{font-family:var(--mono);font-size:22px;color:var(--cyan-br);font-weight:600}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.bead{width:10px;height:10px;border-radius:50%;flex:none}
+.bead.done{background:var(--cyan)} .bead.wip{background:var(--amber)}
+.bead.todo{background:transparent;border:2px solid var(--faint)} .bead.block{background:var(--coral)}
+.track{height:10px;border-radius:999px;background:rgba(255,255,255,.06);margin-top:14px;overflow:hidden}
+.fill{height:100%;border-radius:999px;
+  background:linear-gradient(90deg,var(--cyan-dp),var(--cyan) 60%,var(--cyan-br));
+  box-shadow:0 0 14px rgba(34,211,238,.5)}
+.sec{font-size:12px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--faint);margin:30px 0 6px}
+.diagram{background:var(--nested);border:1px dashed var(--line-2);border-radius:var(--radius);
+  padding:20px;margin:8px 0 8px;display:flex;justify-content:center}
+.diagram svg{max-width:100%;height:auto}
+.ms{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:18px 20px 16px;margin:14px 0}
+.ms-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ms-id{font-family:var(--mono);font-size:12px;color:var(--cyan);background:rgba(34,211,238,.10);
+  border:1px solid rgba(34,211,238,.25);border-radius:7px;padding:2px 8px;font-weight:600}
+.ms-name{font-size:17px;font-weight:600;margin:0}
+.ms-head .right{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ms-outcome{color:var(--muted);font-size:13.5px;margin:8px 0 12px}
+.ms-bar{height:6px;border-radius:999px;background:rgba(255,255,255,.06);overflow:hidden;margin-bottom:6px}
+.ms-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan-dp),var(--cyan-br))}
+.phase{border-left:2px solid var(--line-2);margin:14px 0 6px;padding:2px 0 2px 16px}
+.phase-name{font-size:13.5px;font-weight:600;color:#cdd8e6;margin:0 0 6px;display:flex;align-items:center;gap:8px}
+.phase-name .px{font-family:var(--mono);font-size:11px;color:var(--faint)}
+.task{display:flex;gap:10px;align-items:flex-start;padding:3px 0;font-size:14px;color:var(--text)}
+.m{width:18px;height:18px;border-radius:50%;flex:none;display:grid;place-items:center;
+  font-size:11px;font-weight:700;margin-top:2px}
+.m.todo{border:2px solid var(--faint)}
+.m.wip{border:2px solid var(--amber);color:var(--amber);box-shadow:0 0 9px rgba(245,165,36,.45);
+  animation:pulse 2.2s ease-in-out infinite}
+.m.done{background:var(--cyan);color:#04121a;box-shadow:0 0 9px rgba(34,211,238,.45)}
+.m.block{background:var(--coral);color:#2a0b10}
+@keyframes pulse{0%,100%{box-shadow:0 0 6px rgba(245,165,36,.35)}50%{box-shadow:0 0 13px rgba(245,165,36,.7)}}
+.task.done .t{color:var(--muted)}
+.task.block .t{color:#fda4af}
+.note{font-size:13px;color:var(--muted);margin:8px 0 2px}
+.note .lbl{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--cyan);margin-right:8px}
+.gate{font-size:13px;margin:6px 0 2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gate .lbl{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--amber)}
+.review{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--faint);
+  margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.review .chk{color:var(--green)}
+.foot{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
+  font-family:var(--mono);font-size:11.5px;color:var(--faint);display:flex;
+  justify-content:space-between;gap:12px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top-accent"></div>
+  <h1 class="title"><span class="dot"></span>Panely Decision Quality and Lifecycle Release</h1>
+  <div class="meta">
+    <span class="pill">Implementation · rev 5</span>
+    <span class="pill">2026-07-17</span>
+    <span class="pill">owner: Codex / root</span>
+    <span class="pill mono">gate: npm run verify</span>
+  </div>
+  <div class="canon"><b>Canonical:</b> this view is generated from <code>docs/plans/decision-quality-lifecycle.md</code> — do not edit by hand.</div>
+
+  <div class="summary">
+    <div class="summary-row">
+      <div class="count"><b>13</b> / 52 tasks · <b style="font-size:22px">25%</b></div>
+      <div class="legend">
+        <span><i class="bead done"></i> 13 done</span>
+        <span><i class="bead wip"></i> 7 in progress</span>
+        <span><i class="bead block"></i> 0 blocked</span>
+        <span><i class="bead todo"></i> 32 to do</span>
+      </div>
+    </div>
+    <div class="track"><div class="fill" style="width:25%"></div></div>
+  </div>
+
+  <div class="sec">Approach</div>
+  <div class="diagram"><pre><code>flowchart LR
+  A[Source documents] --&gt; B[Consent preview]
+  B --&gt; C[Rubric and independent rounds]
+  C --&gt; D[Scores evidence and convergence]
+  D --&gt; E[Verdict v2]
+  E --&gt; F[Revision addenda amendments]
+  F --&gt; G[Fixed copy and endorsement]
+  G --&gt; H[Auditable artifacts]</code></pre></div>
+
+  <div class="sec">Milestones</div>
+
+  <div class="ms">
+    <div class="ms-head">
+      <span class="ms-id">M1</span>
+      <h3 class="ms-name">Decision-quality and lifecycle parity</h3>
+      <span class="right">
+        <span class="pill rel">→ v0.8.0</span>
+        <span class="pill">depends: none</span>
+      </span>
+    </div>
+    <div class="ms-outcome">The Panely app ships the complete compatible decision-quality and immutable lifecycle workflow with exact source-egress consent, accessible UI, safe artifacts, and verified release evidence.</div>
+    <div class="ms-bar"><i style="width:25%"></i></div>
+
+    <div class="phase">
+      <div class="phase-name"><span class="px">1.1</span> Freeze contracts and approve the plan</div>
+      <div class="task done"><span class="m done">✓</span><span class="t">Establish the runtime goal, durable goal, branch, candidate version, canonical Markdown plan, live specs evidence, and architecture image.</span></div>
+<div class="task done"><span class="m done">✓</span><span class="t">Inventory protocol, runner, source handling, UI, tests, and release history with independent architecture and UX agents.</span></div>
+<div class="task done"><span class="m done">✓</span><span class="t">Run adversarial plan finders across correctness, security/privacy, edge/resume/concurrency, public schemas, tests, accessibility, docs, and release ordering; incorporate eight surviving blockers and three clarifications.</span></div>
+<div class="task done"><span class="m done">✓</span><span class="t">Regenerate canonical HTML/tracker views and obtain clean protocol and security skeptic passes with no surviving blockers.</span></div>
+      <div class="note"><span class="lbl">Testing</span>renderer check, <code>git diff --check</code>, and independent plan reviewers must confirm no unresolved blocker or cross-repo naming drift.</div>
+      <div class="gate"><span class="lbl">Gate</span><span class="pill mono">scripts/render_plan --check docs/plans/decision-quality-lifecycle.md</span></div>
+    </div>
+    <div class="phase">
+      <div class="phase-name"><span class="px">1.2</span> Behavior-preserving modularization and version dispatch</div>
+      <div class="task done"><span class="m done">✓</span><span class="t">Remove global active-session state; thread <code>sessionId</code> explicitly and add stable operation identity.</span></div>
+<div class="task wip"><span class="m wip">·</span><span class="t">Extract Formal Board orchestration from the session run route behind a thin facade.</span></div>
+<div class="task wip"><span class="m wip">·</span><span class="t">Split prompts, strict signals, state transitions, convergence, compatibility, and artifacts.</span></div>
+<div class="task wip"><span class="m wip">·</span><span class="t">Extract <code>DecisionQualitySetup</code>, <code>FormalDecisionSummary</code>, and <code>DecisionLifecyclePanel</code> before adding controls.</span></div>
+<div class="task done"><span class="m done">✓</span><span class="t">Add explicit v1/v2 runner, resume, validator, renderer, and manifest dispatch. Unknown versions refuse rather than resetting as fresh v1.</span></div>
+<div class="task done"><span class="m done">✓</span><span class="t">Preserve the existing v1 baseline and commit this extraction separately before feature integration.</span></div>
+      <div class="note"><span class="lbl">Testing</span>all existing 106 tests stay green; add version-dispatch, unknown-version refusal, and facade parity tests.</div>
+      <div class="gate"><span class="lbl">Gate</span><span class="pill mono">npm test &amp;&amp; npm run typecheck</span></div>
+    </div>
+    <div class="phase">
+      <div class="phase-name"><span class="px">1.3</span> Source documents, consent, immutable fields, durable concurrency, and isolation</div>
+      <div class="task done"><span class="m done">✓</span><span class="t">Preserve selected-file boundaries as source documents with stable IDs, kinds, labels, LF-normalized content, hashes, and truncation state; adapt legacy <code>referenceContext</code> as one synthetic document.</span></div>
+<div class="task done"><span class="m done">✓</span><span class="t">Centralize the local-actor guard across every advisory read, mutation, and provider-egress route: loopback Host, same-origin Origin/Referer, SameSite-strict per-process credential, custom mutation/egress header, session ownership, and explicit ownerless-legacy adoption/read-only behavior.</span></div>
+<div class="task done"><span class="m done">✓</span><span class="t">Build immutable UTF-8 CLI spawn envelopes only after agent suffix and router system/user composition. Include transport kind, selector/destination, serializer version, and payload bytes. Preview/hash and execution consume the same object; do not claim provider-network bytes.</span></div>
+<div class="task wip"><span class="m wip">·</span><span class="t">Add preview/accept/recompute for the exact initial source-bearing rubric/Round 1 spawn envelopes, named destinations, and declared later derived cross-provider phases.</span></div>
+<div class="task wip"><span class="m wip">·</span><span class="t">Hash chair, rebuttal, convergence, revision, addendum, and endorsement envelopes before spawn. Any direct source/user bytes outside the accepted envelope set require fresh acceptance even if reused from the original packet; policy-covered provider output may cross providers and may quote source.</span></div>
+<div class="task wip"><span class="m wip">·</span><span class="t">Thread a per-run temporary cwd through advisory-agent and router calls while retaining provider read-only controls and truthful no-OS-sandbox metadata.</span></div>
+<div class="task done"><span class="m done">✓</span><span class="t">Replace generic session PATCH merging with an allowlist; reject identity, user, source, disclosure, protocol state, verdict, events, and artifact-location mutation.</span></div>
+<div class="task done"><span class="m done">✓</span><span class="t">Derive artifact roots from authenticated session IDs; never trust client/persisted <code>artifactDir</code>.</span></div>
+<div class="task wip"><span class="m wip">·</span><span class="t">Replace every blind full-session writer—including background runners, compatibility writes, UI/API mutations, and lifecycle operations—with revision-checked SQLite transactions and conflict retry/refusal semantics.</span></div>
+<div class="task done"><span class="m done">✓</span><span class="t">Add a unique durable operation journal with <code>reserved</code>, <code>staged</code>, <code>committed</code>, and <code>failed</code> states; bind staged artifact name/content hash and recovery owner, atomically fold session state by revision, rename staged artifacts, and recover or safely fail interrupted operations.</span></div>
+      <div class="note"><span class="lbl">Testing</span>unauthenticated/cross-origin reads and mutations; message/end/full-round/next-agent provider egress; ownerless legacy access/adoption; spawn-boundary spy equality; exact/derived consent; destination/policy/source/model/rubric/line-ending drift; mutation/cross-session substitution; temp cwd; traversal/symlink; two real SQLite connections; runner-versus-lifecycle and two-process-style conflicts; duplicate keys; and fault injection after reservation, artifact staging/rename, session fold, and completion.</div>
+      <div class="gate"><span class="lbl">Gate</span><span class="pill mono">npm test</span></div>
+    </div>
+    <div class="phase">
+      <div class="phase-name"><span class="px">1.4</span> Rubric-first deliberation, scorecards, and convergence</div>
+      <div class="task todo"><span class="m todo"></span><span class="t">Add optional rubric proposal fanout, conductor-minted proposal IDs, chair merge, exact partition reconciliation, positive integer weights summing to 100, bounded retry, and retained rejection artifacts.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Stop before opinion rounds when fewer than two usable proposals survive or chair output remains invalid.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Persist/inject the rubric; accept only ASCII <code>SCORE cN: 1..5</code>; missing/invalid cells remain partial without dropping valid reviews.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Build <code>scorecard.json</code> with weights, cells, objections, contradictions, coverage, totals, and movement. Never compare partial totals.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Compare movement only for same-seat/same-criterion cells present in both rounds. Treat appearance/disappearance as coverage movement; fewer than two comparable cells returns <code>not-computed</code>.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Use verdict, citation, confidence/dissent, score, and coverage movement to trigger bounded adaptive Round 3.</span></div>
+      <div class="note"><span class="lbl">Testing</span>strict schemas, dense IDs, partitions, weights, retry/refusal, prompt injection, malformed scores, partial coverage math, coverage-only changes, contradictions, and convergence ceilings.</div>
+      <div class="gate"><span class="lbl">Gate</span><span class="pill mono">npm test</span></div>
+    </div>
+    <div class="phase">
+      <div class="phase-name"><span class="px">1.5</span> Signal quality, profiles, estimates, and evidence receipts</div>
+      <div class="task todo"><span class="m todo"></span><span class="t">Resolve/persist Quick, Standard, Deep, or Custom profiles. Formal Quick still runs two same-seat rounds; Standard runs two plus auto convergence; Deep runs three/full quality. Explicit overrides win; resume uses the stored snapshot.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Add low/moderate/high/not-computed echo analysis from structured basis, majority movement, citation overlap, and provider diversity; it never changes the verdict.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Add view-only severity filters with exact hidden counts. Launch preference initializes presentation only and never changes prompts/canonical artifacts.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Add estimates from a versioned effective-dated catalog with stale/unpriced/partial states and subscription caveat; show actual usage only when reported by a CLI.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Generate evidence receipts before synthesis. Model claims begin unverified; LF-normalized source locators/hashes can verify; affirmative contradictory evidence can refute; stale/truncated scope is not-verifiable.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Add <code>verdict@2</code> typed findings and a v1 legacy view adapter without fabricated v2 data.</span></div>
+      <div class="note"><span class="lbl">Testing</span>profile precedence/snapshots, echo unavailable/same-provider paths, severity counts, catalog staleness, partial estimates, reported usage, receipt confinement/hash/truncation/refutation, and v1 rendering.</div>
+      <div class="gate"><span class="lbl">Gate</span><span class="pill mono">npm test</span></div>
+    </div>
+    <div class="phase">
+      <div class="phase-name"><span class="px">1.6</span> Immutable decision lifecycle</div>
+      <div class="task todo"><span class="m todo"></span><span class="t">Keep v1 read/resume-only for its original protocol. Lifecycle entry creates an explicit v2 child; fixed-copy/endorsement are disabled on the v1 parent with an explanation.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Revision creates a v2 child linked by parent verdict/source hashes and deterministic cleared/still-open/new delta; parent source/verdict remain immutable.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Ask Board appends immutable numbered addenda for all/selected seats with fresh consent for new content, run-bounded context, durable idempotency, and concurrent numbering.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Human amendments use allowlisted typed operations over confidence, caveat, or finding severity, recording local actor, reason, prior-value hash, timestamp, and durable fold order. Original/effective views remain distinct.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Generate Fixed Copy produces a revised draft and <code>changes.json</code> mapping every edit to findings/unresolved conflicts. Prose uses escaped <code>ins</code>/<code>del</code>; code gets a downloadable unified patch and is never auto-applied.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Endorsements record ENDORSE/OBJECT/ABSTAIN per edit; failed seats become dropped abstentions and cannot earn board-endorsed labeling.</span></div>
+      <div class="note"><span class="lbl">Testing</span>lineage, deterministic delta, parent immutability, retry idempotency, multi-connection numbering, source mismatch, amendment folding, change coverage, redline/patch choice, objections, abstentions, and recovery after partial failure.</div>
+      <div class="gate"><span class="lbl">Gate</span><span class="pill mono">npm test</span></div>
+    </div>
+    <div class="phase">
+      <div class="phase-name"><span class="px">1.7</span> Accessible UI, conditional artifacts, and browser evidence</div>
+      <div class="task todo"><span class="m todo"></span><span class="t">Launch UI: accessible profile radio group, rubric toggle, severity presentation preference, estimate, exact disclosure preview/hash, and refusal states. Manual changes switch to Custom without changing models.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Completed UI: Verdict, Scorecard, Changes, Evidence, and Artifacts panels with honest partial, hidden, not-computed, original, and effective labels.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Lifecycle UI: Ask Board, Amend, Review Revised Draft, Generate Fixed Copy, redline/patch, and endorsement flows.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Extend the traversal-safe manifest for egress, rubric, scorecard, echo, evidence, delta, addenda, amendments, changes, revised draft, redline/patch, and endorsements. Requested/succeeded v2 features determine required/optional canonical artifacts; v1 rules remain unchanged.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Render in-app redline/patch data from structured JSON through React text nodes plus app-created <code>ins</code>/<code>del</code>; never insert provider/source HTML or use <code>dangerouslySetInnerHTML</code>.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Serve downloadable HTML as attachment-only or an isolated sandboxed document with <code>Content-Security-Policy: sandbox; default-src &#x27;none&#x27;</code> and <code>X-Content-Type-Options: nosniff</code>; apply safe content disposition to every new HTML artifact.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Add labelled dialog semantics, focus trap/return, Escape, keyboard groups, live regions, table captions/scopes, non-color labels, accessible <code>ins</code>/<code>del</code>, reduced motion, and mobile overflow protection.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Capture mock-backed desktop, 390x844 mobile, keyboard, degraded score, not-computed echo, evidence, prose redline, code patch, objection, and download evidence without real provider authentication.</span></div>
+      <div class="note"><span class="lbl">Testing</span>deterministic local fixtures/mocks only; browser evidence validates focus, keyboard, accessibility labels, refusal/degraded states, response headers, and script/event-handler/SVG/<code>javascript:</code>/CSS-url/iframe payload containment, downloads, and responsive layouts.</div>
+      <div class="gate"><span class="lbl">Gate</span><span class="pill mono">npm run verify</span></div>
+    </div>
+    <div class="phase">
+      <div class="phase-name"><span class="px">1.8</span> Final review, PR, release, and cleanup</div>
+      <div class="task todo"><span class="m todo"></span><span class="t">Run focused tests continuously, then full verification, diff hygiene, publish safety, and browser evidence.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Run independent correctness, security, edge/error, public-state, test-blind-spot, docs/comment, and UI-evidence finders; skeptic-check every finding and fix survivors.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Move existing post-v0.7 Unreleased fixes plus this milestone into a dated <code>v0.8.0</code> section while retaining a fresh <code>[Unreleased]</code>; update README and release docs.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Stage intended files, create reviewed commits, push, open a ready PR, wait for required CI, merge, and verify protected <code>main</code>.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Create/push annotated <code>v0.8.0</code>, verify changelog-driven GitHub Release content and safe rerun behavior.</span></div>
+<div class="task todo"><span class="m todo"></span><span class="t">Clean only merged branch/worktree state after release proof. Preserve unrelated draft PR #1 unless separately reviewed.</span></div>
+      <div class="note"><span class="lbl">Testing</span>full local gate, clean final review, required GitHub checks, exact merge commit, annotated tag object, matching release notes, safe rerun, and post-release clean checkout.</div>
+      <div class="gate"><span class="lbl">Gate</span><span class="pill mono">npm run verify</span></div>
+    </div>
+
+    <div class="review"><span class="chk">✓</span> Review checkpoint — adversarial review of each separately committed phase and the final staged milestone diff must pass before merge (independent finders followed by skeptic verification).</div>
+  </div>
+
+  <div class="foot">
+    <span>generated from docs/plans/decision-quality-lifecycle.md — do not edit</span>
+    <span>rendered content sha256:c3eebac8e799</span>
+  </div>
+</div>
+</body>
+</html>

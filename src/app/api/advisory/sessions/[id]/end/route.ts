@@ -6,6 +6,8 @@ import { buildHistoryString } from "@/lib/advisory-history";
 import { appendEventLocked, updateSessionLocked } from "@/lib/advisory/session-mutations";
 import { buildRequestedModelProvenance } from "@/lib/advisory/provenance";
 import type { AdvisoryEvent } from "@/types/advisory";
+import { sessionAccessError } from "@/lib/advisory/session-route-access";
+import { localActorInternalHeaders } from "@/lib/local-auth/local-actor-guard";
 
 const DATA_DIR = path.join(process.cwd(), "data", "advisory");
 const CUSTOM_AGENTS_FILE = path.join(DATA_DIR, "custom-agents.json");
@@ -56,6 +58,8 @@ export async function POST(
 
   const raw = fs.readFileSync(filePath, "utf-8");
   const session = JSON.parse(raw);
+  const accessError = sessionAccessError(session, "egress");
+  if (accessError) return accessError;
 
   if (session.status !== "active") {
     return NextResponse.json({ error: "Session is not active" }, { status: 400 });
@@ -178,8 +182,8 @@ Be direct, specific, and crisp. No filler. Reference the actual content of the d
 
     // Auto-extract insights
     try {
-      const insightsUrl = new URL(`/api/advisory/sessions/${id}/insights`, "http://localhost:3000");
-      fetch(insightsUrl.toString(), { method: "POST" }).catch((e) =>
+      const insightsUrl = new URL(`/api/advisory/sessions/${id}/insights`, _req.url);
+      fetch(insightsUrl, { method: "POST", headers: localActorInternalHeaders(insightsUrl) }).catch((e) =>
         console.error("Auto-insights extraction failed:", e)
       );
     } catch (e) {

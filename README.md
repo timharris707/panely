@@ -45,7 +45,7 @@ It is especially useful for reviewing plans, pressure-testing product strategy, 
    Panely proposes the advisor roles, model/provider choices, thinking levels, number of rounds, response length, pacing, and context budget.
 
 3. **Run the room**
-   Advisors respond through local subscription-backed CLIs such as Claude Code, Codex, and Gemini CLI. Roundtable mode emphasizes synthesis. Competitive mode emphasizes ideas, critique, and voting. Formal Board Review emphasizes prompt-level independent review and a structured verdict.
+   Advisors respond through local subscription-backed CLIs such as Claude Code, Codex, Gemini CLI, and xAI's Grok CLI. Roundtable mode emphasizes synthesis. Competitive mode emphasizes ideas, critique, and voting. Formal Board Review emphasizes prompt-level independent review and a structured verdict.
 
 4. **Leave with an artifact**
    The session produces useful output beyond the conversation itself: recommendations, dissent, risks, votes, action items, transcripts, and exportable decision records.
@@ -62,7 +62,7 @@ The app is designed to route work through local subscription-backed tools such a
 
 **Three useful session modes**
 
-Roundtable mode is for collaborative judgment. Competitive mode is for forcing sharper ideas: each advisor pitches one proposal, critiques the others, and votes. Formal Board Review is for high-stakes review where peer output is withheld from the first-round prompts and the final output needs a structured verdict.
+Roundtable mode is for collaborative judgment. Competitive mode is for forcing sharper ideas: each advisor pitches one proposal, critiques the others, and votes. Formal Board Review is for high-stakes review where peer output is withheld from the first-round prompts and the final output needs a structured verdict, evidence ledger, rubric scorecard, and convergence record.
 
 **AI-generated advisor plans**
 
@@ -105,7 +105,9 @@ Current capabilities include:
 - Local session storage
 - Roundtable sessions
 - Competitive pitch / critique / vote sessions
-- Formal Board Review sessions with prompt-isolated Round 1, rebuttal, and `advisory-board/verdict@1`
+- Formal Board Review sessions with prompt-isolated Round 1, rebuttal, and explicit v1/v2 protocol dispatch
+- Decision-quality profiles, weighted rubrics, scorecards, evidence states, convergence reporting, and assumption echo
+- Immutable follow-up records for revisions, addenda, amendments, fixed copies, redlines, patches, and endorsements
 - AI-planned advisor lineups
 - Per-agent model and thinking-level selection
 - Local CLI model routing
@@ -115,7 +117,7 @@ Current capabilities include:
 - Full session transcript export
 - Model settings page
 
-Planned improvements include stronger process isolation for formal reviews, better replay, and more deliberate follow-up loops for decisions that need to be revisited.
+Planned improvements include better replay, richer longitudinal decision history, and additional export formats for structured decision records.
 
 ## Local Development
 
@@ -167,16 +169,16 @@ Release rules:
 - Patch versions are for fixes within a released milestone.
 - `v1.0.0` is reserved for an explicit production-ready call.
 
-Milestone release flow:
+Milestone release flow (replace `vX.Y.Z` with the version already merged into the changelog and package metadata):
 
 ```bash
 git checkout main
 git pull --ff-only origin main
-git tag -a v0.5.0 -m "Panely v0.5.0"
-git push origin v0.5.0
+git tag -a vX.Y.Z -m "Panely vX.Y.Z"
+git push origin vX.Y.Z
 ```
 
-The `.github/workflows/release.yml` workflow creates the GitHub Release from that tag.
+The `.github/workflows/release.yml` workflow creates or safely updates the GitHub Release from that tag, then verifies the published title and changelog-derived notes. See [`RELEASING.md`](RELEASING.md) for the complete checklist and rerun procedure.
 
 Routine GitHub publish language:
 
@@ -189,22 +191,14 @@ Curate `CHANGELOG.md` as part of the milestone PR:
 ```md
 ## [Unreleased]
 
-## [v0.5.0] - 2026-06-25 - Formal Board Review
+## [vX.Y.Z] - YYYY-MM-DD - Milestone Title
 
 - Added ...
 - Changed ...
 - Verification: lint, tests, build, typecheck, and publish-safety passed.
 ```
 
-After publishing, treat tags as immutable. The commands below are an emergency repair path only, not the normal way to create releases. If a release is botched and nobody depends on it yet, fix it by deleting the release and tag, then re-tagging the corrected commit:
-
-```bash
-gh release delete v0.5.0 --yes
-git push origin --delete v0.5.0
-git tag -d v0.5.0
-git tag -a v0.5.0 -m "Panely v0.5.0"
-git push origin v0.5.0
-```
+After publishing, treat tags as immutable. Rerun the release workflow when only publication failed; if shipped content needs correction, publish a new patch version instead of deleting or moving the existing tag.
 
 Panely is local-first and does not require Vercel or any hosted deployment target. A hosted demo can be added later if needed, but the normal release path is GitHub milestone releases plus local execution.
 
@@ -221,12 +215,12 @@ The app detects available local tools and routes advisor calls through configure
 
 The four default choices float on provider-maintained frontier selectors:
 
-| Provider | Selector | Runtime behavior |
-| --- | --- | --- |
-| Claude | `opus` | Claude resolves its maintained Opus frontier. |
-| Codex | `auto` | Panely omits an exact model flag and records the model Codex reports. |
-| Gemini | `pro` | Gemini resolves its maintained Pro frontier. |
-| Grok | `grok-build` | Panely uses the official CLI's maintained default and records its concrete `modelUsage` result. |
+| Provider | Selector     | Runtime behavior                                                                                |
+| -------- | ------------ | ----------------------------------------------------------------------------------------------- |
+| Claude   | `opus`       | Claude resolves its maintained Opus frontier.                                                   |
+| Codex    | `auto`       | Panely omits an exact model flag and records the model Codex reports.                           |
+| Gemini   | `pro`        | Gemini resolves its maintained Pro frontier.                                                    |
+| Grok     | `grok-build` | Panely uses the official CLI's maintained default and records its concrete `modelUsage` result. |
 
 Exact model entries remain pinned choices. Provenance records the requested selector or pin separately from the concrete model reported by the CLI; when a CLI does not report one, Panely says so instead of guessing.
 

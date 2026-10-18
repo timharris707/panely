@@ -39,6 +39,7 @@ export function getDatabase() {
       updated_at TEXT NOT NULL,
       completed_at TEXT,
       json_mtime_ms INTEGER,
+      revision INTEGER NOT NULL DEFAULT 0,
       data_json TEXT NOT NULL
     );
 
@@ -50,7 +51,36 @@ export function getDatabase() {
 
     CREATE VIRTUAL TABLE IF NOT EXISTS advisory_sessions_fts
       USING fts5(id UNINDEXED, topic, title, body);
+
+    CREATE TABLE IF NOT EXISTS advisory_operations (
+      idempotency_key TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('reserved', 'staged', 'committed', 'failed')),
+      expected_revision INTEGER NOT NULL,
+      result_revision INTEGER,
+      staged_artifact_name TEXT,
+      staged_content_hash TEXT,
+      recovery_owner TEXT,
+      error TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY(session_id) REFERENCES advisory_sessions(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_advisory_operations_recovery
+      ON advisory_operations(status, recovery_owner, updated_at);
   `);
 
+  const sessionColumns = db.prepare("PRAGMA table_info(advisory_sessions)").all() as Array<{ name: string }>;
+  if (!sessionColumns.some((column) => column.name === "revision")) {
+    db.exec("ALTER TABLE advisory_sessions ADD COLUMN revision INTEGER NOT NULL DEFAULT 0");
+  }
+
   return db;
+}
+
+export function closeDatabaseForTests() {
+  db?.close();
+  db = null;
 }

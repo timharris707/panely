@@ -1,5 +1,7 @@
 "use client";
 
+import { advisoryFetch } from "@/lib/advisory-client";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, CircleAlert, Info, RefreshCw, ShieldCheck } from "lucide-react";
@@ -146,7 +148,7 @@ export default function AdvisorySettingsPage() {
     if (probe) setProbing(true);
     else setLoading(true);
     try {
-      const res = await fetch(`/api/advisory/model-availability${probe ? "?probe=1" : ""}`, { cache: "no-store" });
+      const res = await advisoryFetch(`/api/advisory/model-availability${probe ? "?probe=1" : ""}`, { cache: "no-store", localAction: probe });
       setData(await res.json());
     } finally {
       if (probe) setProbing(false);
@@ -157,7 +159,7 @@ export default function AdvisorySettingsPage() {
   const loadSafety = async () => {
     setSafetyLoading(true);
     try {
-      const res = await fetch("/api/advisory/publish-safety", { cache: "no-store" });
+      const res = await advisoryFetch("/api/advisory/publish-safety", { cache: "no-store" });
       setSafety(await res.json());
     } finally {
       setSafetyLoading(false);
@@ -173,7 +175,7 @@ export default function AdvisorySettingsPage() {
     setPendingUpdate(null);
     setUpdateResult(null);
     try {
-      const res = await fetch("/api/advisory/model-availability/update", {
+      const res = await advisoryFetch("/api/advisory/model-availability/update", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -9,6 +9,7 @@ import { sessionFileStore as fs } from "@/lib/advisory-session-store";
 import { spawnAdvisoryAgentWithRetry } from "@/lib/advisory-agent";
 import { withSessionLock } from "@/lib/session-lock";
 import { buildHistoryString as buildHistoryStringShared } from "@/lib/advisory-history";
+import { sessionAccessError } from "@/lib/advisory/session-route-access";
 
 const DATA_DIR = path.join(process.cwd(), "data", "advisory");
 
@@ -163,6 +164,8 @@ export async function POST(
 
   const raw = fs.readFileSync(filePath, "utf-8");
   const session = JSON.parse(raw);
+  const accessError = sessionAccessError(session, "egress");
+  if (accessError) return accessError;
 
   if (session.status !== "active") {
     return NextResponse.json({ error: "Session is not active" }, { status: 400 });

@@ -7,6 +7,7 @@ import { parseCodexObservedModel, parseStructuredCliOutput } from "./cli-output.
 import { classifyProviderError } from "./provider-errors.ts";
 import { codexReasoningEffortArgs, resolveThinkingLevel, type ThinkingLevel } from "./thinking-levels.ts";
 import { getLocalCliToolStatus, type LocalCliName, type LocalCliToolStatus } from "./model-health.ts";
+import { createCliSpawnEnvelope, type CliSpawnEnvelope } from "./spawn-envelope.ts";
 
 export interface GenerateTextInput {
   prompt: string;
@@ -16,7 +17,11 @@ export interface GenerateTextInput {
   temperature?: number;
   thinkingLevel?: ThinkingLevel;
   timeoutMs?: number;
+  workingDirectory?: string;
   onTextChunk?: (chunk: string) => void;
+  onSpawnEnvelope?: (envelope: CliSpawnEnvelope) => void;
+  /** Stable caller-owned Codex output path when an exact preview must match execution. */
+  outputFile?: string;
 }
 
 export interface GenerateTextOutput {
@@ -38,10 +43,11 @@ function runCommand(
   timeoutMs = 180000,
   onTextChunk?: (chunk: string) => void,
   env?: NodeJS.ProcessEnv,
+  cwd = process.cwd(),
 ): Promise<CommandResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
-      cwd: process.cwd(),
+      cwd,
       env: env ?? process.env,
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -115,9 +121,10 @@ export function buildLocalCliCommand(
   input: GenerateTextInput,
   localCli: LocalCli,
   model: string,
-  options: { outputFile?: string; cliToolStatus?: LocalCliToolStatus } = {}
+  options: { outputFile?: string; cliToolStatus?: LocalCliToolStatus; workingDirectory?: string } = {}
 ): LocalCliCommand {
   const prompt = composePrompt(input.prompt, input.systemPrompt);
+  const workingDirectory = options.workingDirectory || input.workingDirectory || process.cwd();
 
   if (localCli === "claude") {
     const modelConfig = getProviderModelById(input.modelId);
@@ -156,7 +163,7 @@ export function buildLocalCliCommand(
         "--sandbox",
         "read-only",
         "--cd",
-        process.cwd(),
+        workingDirectory,
         "--output-last-message",
         outputFile,
         "--",
@@ -202,10 +209,49 @@ export function buildLocalCliCommand(
       "--tools",
       "",
       "--cwd",
-      process.cwd(),
+      workingDirectory,
       ...(model === "grok-build" ? [] : ["--model", model]),
     ],
   };
+}
+
+export function buildLocalCliSpawnEnvelope(
+  input: GenerateTextInput,
+  localCli: LocalCli,
+  model: string,
+  options: { outputFile?: string; cliToolStatus?: LocalCliToolStatus } = {},
+) {
+  const workingDirectory = path.resolve(input.workingDirectory || process.cwd());
+  const payloadUtf8 = composePrompt(input.prompt, input.systemPrompt);
+  const command = buildLocalCliCommand(input, localCli, model, { ...options, workingDirectory });
+  const modelConfig = getProviderModelById(input.modelId);
+  return createCliSpawnEnvelope({
+    transportKind: localCli === "gemini" ? "stdin" : "argv-tail",
+    localCli,
+    requestedSelector: modelConfig.requestedSelector || modelConfig.model,
+    destination: model,
+    command: command.command,
+    args: command.args,
+    stdin: command.input,
+    workingDirectory,
+    payloadUtf8,
+  });
+}
+
+function executeEnvelope(
+  envelope: CliSpawnEnvelope,
+  timeoutMs: number,
+  env?: NodeJS.ProcessEnv,
+) {
+  return runCommand(
+    envelope.command,
+    Array.from(envelope.args),
+    envelope.stdin,
+    timeoutMs,
+    undefined,
+    env,
+    envelope.workingDirectory,
+  );
 }
 
 async function generateWithLocalCli(input: GenerateTextInput, localCli: LocalCli, model: string): Promise<{ text: string; observedModel?: string }> {
@@ -217,15 +263,10 @@ async function generateWithLocalCli(input: GenerateTextInput, localCli: LocalCli
   const cliToolStatus = getLocalCliToolStatus(localCli as LocalCliName);
 
   if (localCli === "claude") {
-    const command = buildLocalCliCommand(input, localCli, model, { cliToolStatus });
+    const envelope = buildLocalCliSpawnEnvelope(input, localCli, model, { cliToolStatus });
+    input.onSpawnEnvelope?.(envelope);
     // Claude CLI accepts the prompt as an argv tail and streams stdout directly.
-    const result = await runCommand(
-      command.command,
-      command.args,
-      command.input,
-      timeoutMs,
-      undefined,
-    );
+    const result = await executeEnvelope(envelope, timeoutMs);
     const parsed = parseStructuredCliOutput("claude", result.stdout);
     input.onTextChunk?.(parsed.text);
     return parsed;
@@ -233,30 +274,27 @@ async function generateWithLocalCli(input: GenerateTextInput, localCli: LocalCli
 
   if (localCli === "codex") {
     // Codex CLI is most reliable when the final answer is written to a file; it does not stream token-by-token here.
-    const dir = mkdtempSync(path.join(tmpdir(), "panely-codex-"));
-    const outputFile = path.join(dir, "last-message.txt");
+    const dir = input.outputFile ? null : mkdtempSync(path.join(tmpdir(), "panely-codex-"));
+    const outputFile = input.outputFile || path.join(dir!, "last-message.txt");
     try {
-      const command = buildLocalCliCommand(input, localCli, model, { outputFile, cliToolStatus });
-      const result = await runCommand(
-        command.command,
-        command.args,
-        command.input,
-        timeoutMs,
-      );
+      const envelope = buildLocalCliSpawnEnvelope(input, localCli, model, { outputFile, cliToolStatus });
+      input.onSpawnEnvelope?.(envelope);
+      const result = await executeEnvelope(envelope, timeoutMs);
       const text = readFileSync(outputFile, "utf8").trim();
       input.onTextChunk?.(text);
       return { text, observedModel: parseCodexObservedModel(result.stderr) };
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      if (dir) rmSync(dir, { recursive: true, force: true });
     }
   }
 
   if (localCli === "grok") {
-    const command = buildLocalCliCommand(input, localCli, model, { cliToolStatus });
+    const envelope = buildLocalCliSpawnEnvelope(input, localCli, model, { cliToolStatus });
+    input.onSpawnEnvelope?.(envelope);
     const isolatedHome = mkdtempSync(path.join(tmpdir(), "panely-grok-home-"));
     const authPath = process.env.GROK_AUTH_PATH || path.join(homedir(), ".grok", "auth.json");
     try {
-      const result = await runCommand(command.command, command.args, command.input, timeoutMs, undefined, {
+      const result = await executeEnvelope(envelope, timeoutMs, {
         ...process.env,
         HOME: isolatedHome,
         GROK_HOME: path.join(isolatedHome, ".grok"),
@@ -271,14 +309,9 @@ async function generateWithLocalCli(input: GenerateTextInput, localCli: LocalCli
   }
 
   // Gemini CLI receives prompts on stdin so large source packets do not exceed argv limits.
-  const command = buildLocalCliCommand(input, localCli, model);
-  const result = await runCommand(
-    command.command,
-    command.args,
-    command.input,
-    timeoutMs,
-    undefined,
-  );
+  const envelope = buildLocalCliSpawnEnvelope(input, localCli, model);
+  input.onSpawnEnvelope?.(envelope);
+  const result = await executeEnvelope(envelope, timeoutMs);
   const parsed = parseStructuredCliOutput("gemini", result.stdout);
   input.onTextChunk?.(parsed.text);
   return parsed;

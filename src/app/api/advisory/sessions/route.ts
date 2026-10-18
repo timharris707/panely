@@ -2,18 +2,23 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getCurrentUser } from "@/lib/local-user";
 import {
+  getAdvisorySession,
   listAdvisorySessions,
   saveAdvisorySession,
   type AdvisorySessionRecord,
 } from "@/lib/advisory-session-store";
 import type { ModelHealthResult } from "@/lib/ai/model-health";
 import { buildSessionProviderDisclosureForRequest } from "@/lib/advisory/provider-disclosure-gates";
-import { createFormalBoardState } from "@/lib/advisory/formal-board";
+import { createFormalBoardStateV2 } from "@/lib/advisory/formal-board";
+import { buildFormalDirectEgressPreview, buildFormalV2Estimate } from "@/lib/advisory/formal-board-v2";
+import { resolveFormalProfile, type FormalProfileSettings } from "@/lib/advisory/formal-estimate";
 import { buildSourcePacket } from "@/lib/advisory/source-packet";
 import { buildLocalProjectStartSummary } from "@/lib/advisory/local-project-summary";
 import type { AdvisorySessionMode } from "@/types/advisory";
 import type { SourceKind } from "@/lib/advisory/provider-disclosure";
 import { DEFAULT_PROVIDER_MODEL_ID, findProviderModelById } from "@/lib/ai/providers";
+import { evaluateSessionAccess } from "@/lib/advisory/session-access";
+import { buildForkEvents } from "@/lib/advisory/session-transitions";
 
 const DEFAULT_REFERENCE_CONTEXT_BUDGET_CHARS = 50_000;
 const MAX_REFERENCE_CONTEXT_BUDGET_CHARS = 1_000_000;
@@ -63,6 +68,11 @@ export async function GET() {
       ...rest,
       eventCount: _events?.length ?? 0,
       lastEvent: _events?.length ? _events[_events.length - 1] : null,
+      access: {
+        legacyOwnerless: typeof rest.userId !== "string",
+        readOnly: typeof rest.userId !== "string",
+        adoptionAvailable: typeof rest.userId !== "string",
+      },
     }));
     return NextResponse.json({ sessions: list });
   } catch (err) {
@@ -74,7 +84,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
     const body = await req.json();
-    const { topic, mode, agents, model, personaOverlays, personaOverlaysList, aiPersonas, rounds, pacing, responseLength, extendedThinking, specialist, specialistAgent, forkedFrom, forkedAtEvent, referenceContext, referenceContextBudgetChars, agentModelOverrides, agentPersonalityTraits, agentCommunicationStyles, agentIntensityLevels, agentResponseLengths, agentThinkingLevels, moderator, competitiveVoteMode, competitiveTopCount, formalConvergence } = body;
+    const { topic, mode, agents, model, personaOverlays, personaOverlaysList, aiPersonas, rounds, pacing, responseLength, extendedThinking, specialist, specialistAgent, forkedFrom, forkedAtEvent, referenceContext, referenceContextBudgetChars, agentModelOverrides, agentPersonalityTraits, agentCommunicationStyles, agentIntensityLevels, agentResponseLengths, agentThinkingLevels, moderator, competitiveVoteMode, competitiveTopCount, formalConvergence, formalProfile, formalProfileOverrides, formalRubric, formalSeverityPreference } = body;
 
     if (!topic || !mode) {
       return NextResponse.json({ error: "topic and mode are required" }, { status: 400 });
@@ -85,7 +95,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "mode must be roundtable, competitive, or formal-board" }, { status: 400 });
     }
 
-    const id = `session-${Date.now()}-${randomUUID().slice(0, 8)}`;
+    let forkEvents: AdvisorySessionRecord["events"] | undefined;
+    if (forkedFrom || forkedAtEvent) {
+      if (typeof forkedFrom !== "string" || typeof forkedAtEvent !== "string") {
+        return NextResponse.json({ error: "A fork requires both forkedFrom and forkedAtEvent." }, { status: 400 });
+      }
+      const sourceSession = getAdvisorySession(forkedFrom);
+      if (!sourceSession) return NextResponse.json({ error: "Fork source session not found." }, { status: 404 });
+      const access = evaluateSessionAccess(sourceSession, user.id, "mutate");
+      if (!access.allowed) {
+        return NextResponse.json({ error: access.message, code: access.code }, { status: access.status });
+      }
+      const fork = buildForkEvents(sourceSession, forkedAtEvent);
+      if (!fork.ok) return NextResponse.json({ error: fork.error }, { status: 400 });
+      forkEvents = fork.events;
+    }
+
+    const requestedPreviewId = typeof body.formalEgressPreviewId === "string" ? body.formalEgressPreviewId : undefined;
+    if (requestedPreviewId && !/^session-[0-9]+-[a-f0-9]{8}$/.test(requestedPreviewId)) {
+      return NextResponse.json({ error: "Invalid Formal Board egress preview ID." }, { status: 400 });
+    }
+    const id = requestedPreviewId || `session-${Date.now()}-${randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
     const resolvedReferenceContextBudget = resolveReferenceContextBudget(referenceContextBudgetChars);
     const sourceKinds = sourceKindsFromValue(body.sourceKinds);
@@ -142,22 +172,72 @@ export async function POST(req: NextRequest) {
           referenceContext: referenceContext ? String(referenceContext).slice(0, resolvedReferenceContextBudget) : undefined,
         })
       : null;
+    const selectedProfile = formalProfile === "quick" || formalProfile === "deep" ? formalProfile : "standard";
+    const rawOverrides = formalProfileOverrides && typeof formalProfileOverrides === "object" && !Array.isArray(formalProfileOverrides)
+      ? formalProfileOverrides as Partial<FormalProfileSettings>
+      : {};
+    const profile = resolveFormalProfile({
+      profile: selectedProfile,
+      overrides: {
+        ...(Number.isInteger(rawOverrides.minimumRounds) ? { minimumRounds: Math.max(2, Math.min(3, rawOverrides.minimumRounds!)) } : {}),
+        ...(Number.isInteger(rawOverrides.maximumRounds) ? { maximumRounds: Math.max(2, Math.min(3, rawOverrides.maximumRounds!)) } : {}),
+        ...(rawOverrides.convergence === "off" || rawOverrides.convergence === "always" || rawOverrides.convergence === "auto" ? { convergence: rawOverrides.convergence } : {}),
+        ...(typeof rawOverrides.rubric === "boolean" ? { rubric: rawOverrides.rubric } : {}),
+        ...(typeof rawOverrides.evidenceReceipts === "boolean" ? { evidenceReceipts: rawOverrides.evidenceReceipts } : {}),
+        ...(typeof formalRubric === "boolean" ? { rubric: formalRubric } : {}),
+      },
+    });
+    if (profile.maximumRounds < profile.minimumRounds) {
+      return NextResponse.json({ error: "Formal profile maximumRounds must be greater than or equal to minimumRounds." }, { status: 400 });
+    }
+    const formalAgents = Array.isArray(agents) ? agents.filter((value): value is string => typeof value === "string" && Boolean(value)) : [];
+    const formalRoles = aiPersonas && Array.isArray(aiPersonas)
+      ? Object.fromEntries(aiPersonas.map((persona: { name?: string; role?: string }) => [persona.name || "", persona.role || "Formal reviewer"]))
+      : {};
+    const formalModelIds = Object.fromEntries(formalAgents.map((agentId) => [agentId, agentModelOverrides?.[agentId] || model || DEFAULT_PROVIDER_MODEL_ID]));
+    const directPreview = sourcePacket ? buildFormalDirectEgressPreview({
+      sessionId: id,
+      sourcePacket,
+      agents: formalAgents,
+      roles: formalRoles,
+      modelIds: formalModelIds,
+      responseInstruction: "Give a focused, evidence-aware review.",
+      rubricRequested: profile.rubric,
+    }) : null;
+    const acceptedEnvelopeHashes = body.formalEgressConsent && typeof body.formalEgressConsent === "object" && !Array.isArray(body.formalEgressConsent) && Array.isArray(body.formalEgressConsent.acceptedEnvelopeHashes)
+      ? body.formalEgressConsent.acceptedEnvelopeHashes.filter((value: unknown): value is string => typeof value === "string")
+      : [];
+    const expectedHashes = directPreview?.previews.map((preview) => preview.envelopeSha256) ?? [];
+    const hasExactFormalConsent = expectedHashes.length > 0 && expectedHashes.length === acceptedEnvelopeHashes.length && expectedHashes.every((hash) => acceptedEnvelopeHashes.includes(hash));
+    const tentativeFormalState = sourcePacket && directPreview ? createFormalBoardStateV2({
+      sessionId: id,
+      agents: formalAgents,
+      agentRoles: formalRoles,
+      agentModels: formalModelIds,
+      sourcePacket,
+      profile,
+      workingDirectory: directPreview.workingDirectory,
+      acceptedEnvelopeHashes,
+      derivedPolicy: disclosure.derivedEgressPolicy,
+      previews: directPreview.previews,
+    }) : undefined;
+    const formalEstimate = tentativeFormalState ? buildFormalV2Estimate(tentativeFormalState) : undefined;
+    if (isFormalBoard && directPreview && !hasExactFormalConsent) {
+      return NextResponse.json({
+        error: "Accept the exact Formal Board CLI envelope previews before creating this session.",
+        formalEgressPreview: directPreview,
+        formalEstimate,
+        providerDisclosure: disclosure,
+      }, { status: 428 });
+    }
     const formalBoardState = sourcePacket
-      ? createFormalBoardState({
-          sessionId: id,
-          agents: Array.isArray(agents) ? agents : [],
-          agentRoles: aiPersonas && Array.isArray(aiPersonas)
-            ? Object.fromEntries(aiPersonas.map((persona: { name?: string; role?: string }) => [persona.name || "", persona.role || "Formal reviewer"]))
-            : undefined,
-          agentModels: agentModelOverrides,
-          sourcePacket,
-        })
+      ? { ...tentativeFormalState!, estimate: formalEstimate }
       : undefined;
 
     const startText = isCompetitive
       ? `⚔️ **Competitive Ideation started.**\n\n**Topic:** ${topic}\n\n**Mode:** Competitive Ideation | **Model:** ${model || DEFAULT_PROVIDER_MODEL_ID}${localProjectSummary}\n\n**Competitors:** ${(agents || []).join(", ") || "TBD"}\n\n**Round 1 — PITCH:** Each agent pitches ${resolvedCompetitiveVoteMode === "top-ideas" ? "their top three improvement ideas" : "their boldest idea"}.\n**Round 2 — CRITIQUE:** Agents stress-test the ideas by name.\n**Round 3 — VOTE:** ${resolvedCompetitiveVoteMode === "top-ideas" ? `Each agent votes for the top ${resolvedCompetitiveTopCount} ideas overall.` : "Each agent votes for the best idea (not their own) with reasoning."}\n\nLet the competition begin...`
       : isFormalBoard
-      ? `🧾 **Formal Board Review started.**\n\n**Topic:** ${topic}\n\n**Mode:** Formal Board Review | **Model:** ${model || DEFAULT_PROVIDER_MODEL_ID}${localProjectSummary}\n\n**Source packet SHA-256:** ${sourcePacket?.hash || "pending"}\n\n**Seats:** ${(agents || []).join(", ") || "TBD"}\n\n**Round 1 — INDEPENDENT REVIEW:** Each seat reviews the same source packet with prompt-level peer-output isolation.\n**Round 2 — REBUTTAL:** Seats receive the Round 1 packet and update or challenge the board.\n**Final — VERDICT:** Panely produces an advisory-board/verdict@1 artifact with evidence, judgment calls, couldn't-verify items, and dissent.\n\nStanding by for formal board inputs...`
+      ? `🧾 **Formal Board Review v2 started.**\n\n**Topic:** ${topic}\n\n**Mode:** Formal Board Review | **Profile:** ${profile.profile} | **Model:** ${model || DEFAULT_PROVIDER_MODEL_ID}${localProjectSummary}\n\n**Source packet SHA-256:** ${sourcePacket?.hash || "pending"}\n\n**Seats:** ${(agents || []).join(", ") || "TBD"}\n\n${profile.rubric ? "**Rubric:** independent proposals and strict chair merge before Round 1.\n" : ""}**Round 1 — INDEPENDENT REVIEW:** Each seat reviews the accepted source packet in a temporary working directory.\n**Round 2 — REBUTTAL:** Seats receive provider-derived Round 1 output and update or challenge the board.\n**Final — VERDICT:** Panely produces versioned score, echo, estimate, and verdict artifacts.\n\nStanding by for formal board inputs...`
       : `🚀 **Session started.**\n\n**Topic:** ${topic}\n\n**Mode:** Roundtable | **Model:** ${model || DEFAULT_PROVIDER_MODEL_ID}${localProjectSummary}\n\n**Participants:** ${(agents || []).join(", ") || "TBD"}\n\nStanding by for agent inputs...`;
 
     const session: AdvisorySessionRecord = {
@@ -198,9 +278,10 @@ export async function POST(req: NextRequest) {
       ...(formalBoardState ? { formalBoard: formalBoardState } : {}),
       ...(isCompetitive ? { competitiveVoteMode: resolvedCompetitiveVoteMode, competitiveTopCount: resolvedCompetitiveTopCount } : {}),
       ...(isFormalBoard ? { formalConvergence: resolvedFormalConvergence } : {}),
+      ...(isFormalBoard ? { formalSeverityPreference: formalSeverityPreference === "critical-high" || formalSeverityPreference === "critical-only" ? formalSeverityPreference : "all" } : {}),
       ...(moderator ? { moderator } : {}),
       modelHealthSnapshot: modelHealth,
-      events: [
+      events: forkEvents || [
         {
           id: "evt_001",
           timestamp: now,

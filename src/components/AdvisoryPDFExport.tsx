@@ -1,5 +1,7 @@
 "use client";
 
+import { advisoryFetch } from "@/lib/advisory-client";
+
 /**
  * PDF export for Advisory Board sessions using browser print API.
  * Opens a print-optimized view with white background and clean typography.
@@ -621,7 +623,7 @@ export async function exportSessionAsPDF(
 ): Promise<void> {
   let briefMarkdown = "";
   try {
-    const res = await fetch(`/api/advisory/sessions/${session.id}/brief?regenerate=1`, { cache: "no-store" });
+    const res = await advisoryFetch(`/api/advisory/sessions/${session.id}/brief?regenerate=1`, { cache: "no-store", localAction: true });
     const data = await res.json();
     if (res.ok && data.brief?.markdown) briefMarkdown = data.brief.markdown;
   } catch {

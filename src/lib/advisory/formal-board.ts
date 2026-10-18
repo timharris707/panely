@@ -3,9 +3,15 @@ import type {
   FormalBoardSeat,
   FormalBoardSeatStatus,
   FormalBoardState,
+  FormalBoardStateV1,
+  FormalBoardStateV2,
   FormalBoardVerdict,
+  FormalBoardVerdictV1,
   FormalBoardConvergence,
 } from "../../types/advisory.ts";
+import type { ResolvedFormalProfile } from "./formal-estimate.ts";
+import type { DerivedEgressPolicy } from "./egress-policy.ts";
+import type { PublicCliSpawnEnvelopePreview } from "../ai/spawn-envelope.ts";
 import type { SourcePacket } from "./source-packet.ts";
 import { validateFormalBoardVerdict } from "./verdict-schema.ts";
 
@@ -102,7 +108,7 @@ export function createFormalBoardState(input: {
   agentRoles?: Record<string, string>;
   agentModels?: Record<string, string>;
   sourcePacket: SourcePacket;
-}): FormalBoardState {
+}): FormalBoardStateV1 {
   return {
     protocol: PROTOCOL_VERSION,
     phase: "preflight",
@@ -121,6 +127,51 @@ export function createFormalBoardState(input: {
   };
 }
 
+export function createFormalBoardStateV2(input: {
+  sessionId: string;
+  agents: string[];
+  agentRoles?: Record<string, string>;
+  agentModels?: Record<string, string>;
+  sourcePacket: SourcePacket;
+  profile: ResolvedFormalProfile;
+  workingDirectory: string;
+  acceptedEnvelopeHashes: string[];
+  derivedPolicy: DerivedEgressPolicy;
+  previews: Array<PublicCliSpawnEnvelopePreview & { phase: string; agentId: string; contentClass: "direct-source-or-user" | "provider-derived" }>;
+}): FormalBoardStateV2 {
+  return {
+    protocol: "advisory-board/formal@2",
+    phase: "preflight",
+    sourcePacketHash: input.sourcePacket.hash,
+    sourcePacketPreview: input.sourcePacket.preview,
+    artifactDir: `data/advisory/formal-runs/${input.sessionId}`,
+    isolation: {
+      ...defaultFormalBoardIsolation(),
+      mode: "temp-workdir",
+      cwdModeByPhase: {
+        preflight: "temporary-source-packet-directory",
+        "round-1": "temporary-source-packet-directory",
+        "round-2": "temporary-source-packet-directory",
+        "round-3": "temporary-source-packet-directory",
+        synthesis: "temporary-source-packet-directory",
+        complete: "temporary-source-packet-directory",
+      },
+      strictMode: "partial",
+      note: "Formal Board v2 uses a per-run temporary process working directory and provider read-only controls. Panely does not claim OS filesystem or network isolation.",
+    },
+    seats: input.agents.map((agentId) => ({ agentId, role: input.agentRoles?.[agentId], model: input.agentModels?.[agentId], status: "pending", roundsCompleted: 0 })),
+    rounds: [],
+    profile: { ...input.profile },
+    workingDirectory: input.workingDirectory,
+    rubricRequested: input.profile.rubric,
+    egress: {
+      acceptedEnvelopeHashes: [...input.acceptedEnvelopeHashes],
+      derivedPolicy: input.derivedPolicy,
+      previews: input.previews.map((preview) => ({ ...preview })),
+    },
+  };
+}
+
 export function countRunnableFormalSeats(state: Pick<FormalBoardState, "seats">) {
   return state.seats.filter((seat) => seat.status !== "dropped").length;
 }
@@ -129,14 +180,14 @@ export function canRunFormalBoard(state: Pick<FormalBoardState, "seats">) {
   return countRunnableFormalSeats(state) >= 2;
 }
 
-export function setFormalBoardPhase(state: FormalBoardState, phase: FormalBoardState["phase"]): FormalBoardState {
-  return { ...state, phase };
+export function setFormalBoardPhase<S extends FormalBoardState>(state: S, phase: FormalBoardState["phase"]): S {
+  return { ...state, phase } as S;
 }
 
-export function recordFormalRoundArtifact(
-  state: FormalBoardState,
+export function recordFormalRoundArtifact<S extends FormalBoardState>(
+  state: S,
   artifact: Omit<FormalBoardRoundArtifact, "generatedAt">
-): FormalBoardState {
+): S {
   const generatedAt = new Date().toISOString();
   const rounds = [...state.rounds, { ...artifact, generatedAt }];
   const seats = state.seats.map((seat) => {
@@ -153,21 +204,21 @@ export function recordFormalRoundArtifact(
     };
   });
 
-  return { ...state, rounds, seats };
+  return { ...state, rounds, seats } as S;
 }
 
-export function markFormalSeat(
-  state: FormalBoardState,
+export function markFormalSeat<S extends FormalBoardState>(
+  state: S,
   agentId: string,
   status: FormalBoardSeatStatus,
   reason?: string
-): FormalBoardState {
+): S {
   return {
     ...state,
     seats: state.seats.map((seat) =>
       seat.agentId === agentId ? { ...seat, status, statusReason: reason } : seat
     ),
-  };
+  } as S;
 }
 
 export function buildFormalRoundOneSystemPrompt(input: { agentName: string; role?: string; responseInstruction: string }) {
@@ -336,7 +387,7 @@ export function buildFormalVerdict(input: {
   date?: string;
   synthesisNeutrality?: FormalBoardVerdict["synthesisNeutrality"];
   synthesisProducer?: string;
-}): FormalBoardVerdict {
+}): FormalBoardVerdictV1 {
   const text = input.synthesisText;
   const verdict = parseExplicitVerdict(text);
   const confidence = parseConfidence(text);
@@ -366,7 +417,7 @@ export function buildFormalVerdict(input: {
   const finalRoundVerdicts = board.filter((seat) => !seat.dropped).map((seat) => seat.round_verdicts.at(-1)).filter(Boolean);
   const unanimous = finalRoundVerdicts.length >= 2 && finalRoundVerdicts.every((item) => item === verdict);
 
-  const rawVerdict: FormalBoardVerdict = {
+  const rawVerdict: FormalBoardVerdictV1 = {
     schema: VERDICT_SCHEMA,
     title: input.title || input.topic.slice(0, 90),
     date: input.date || new Date().toISOString().slice(0, 10),

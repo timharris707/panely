@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createSourceDocument, type SourceDocument } from "./source-documents.ts";
 
 export const PROJECT_CONTEXT_LIMITS = {
   maxDepth: 12,
@@ -44,6 +45,7 @@ export interface ProjectContextResult {
   projectLabel: string;
   rootName: string;
   selectedFiles: ProjectContextSelectedFile[];
+  sourceDocuments: SourceDocument[];
   candidateFileCount: number;
   scannedDirCount: number;
   skippedFileCount: number;
@@ -533,10 +535,25 @@ export function buildProjectContext(input: {
     warnings.add({ code: "budget-truncated", message: "Project packet was truncated to fit the selected context budget." });
   }
 
+  // Source-document truncation describes bytes actually read from disk. Packet-budget
+  // truncation remains separately represented by selectedFiles/referenceContext.
+  const selectedByPath = new Map(selected.map((file) => [file.path, file]));
+  const sourceDocuments = Array.from(contents.entries()).map(([relativePath, content]) => {
+    const selectedFile = selectedByPath.get(relativePath);
+    return createSourceDocument({
+      kind: "local-project",
+      label: relativePath,
+      content,
+      truncated: Boolean(selectedFile?.truncated),
+      originalUtf8Bytes: selectedFile?.size,
+    });
+  });
+
   return {
     projectLabel,
     rootName,
     selectedFiles: packet.selected,
+    sourceDocuments,
     candidateFileCount: candidates.length,
     scannedDirCount,
     skippedFileCount,

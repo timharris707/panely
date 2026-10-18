@@ -12,6 +12,8 @@ import { updateSessionLocked } from "@/lib/advisory/session-mutations";
 import { buildHistoryString as buildHistoryStringShared } from "@/lib/advisory-history";
 import { buildRequestedModelProvenance } from "@/lib/advisory/provenance";
 import type { AdvisoryEvent } from "@/types/advisory";
+import { sessionAccessError } from "@/lib/advisory/session-route-access";
+import { localActorInternalHeaders } from "@/lib/local-auth/local-actor-guard";
 
 const DATA_DIR = path.join(process.cwd(), "data", "advisory");
 const CUSTOM_AGENTS_FILE = path.join(DATA_DIR, "custom-agents.json");
@@ -294,6 +296,8 @@ export async function POST(
 
   const raw = fs.readFileSync(filePath, "utf-8");
   const session = JSON.parse(raw);
+  const accessError = sessionAccessError(session, "egress");
+  if (accessError) return accessError;
 
   if (session.status !== "active") {
     return NextResponse.json({ error: "Session is not active" }, { status: 400 });
@@ -335,10 +339,8 @@ export async function POST(
       // Guard: don't trigger round limit if no real agent responses yet
       if (completedRounds >= roundLimit && completedRounds > 0 && agentEvents.length > 0) {
         // Round limit reached — trigger synthesis and complete the session
-        const endRes = await fetch(
-          new URL(`/api/advisory/sessions/${id}/end`, _req.url).toString(),
-          { method: "POST" }
-        );
+        const endUrl = new URL(`/api/advisory/sessions/${id}/end`, _req.url);
+        const endRes = await fetch(endUrl, { method: "POST", headers: localActorInternalHeaders(endUrl) });
         const endOk = endRes.ok;
         if (!endOk) {
           console.error("Failed to trigger end-session from round limit enforcement");
@@ -514,8 +516,8 @@ export async function POST(
 
       try {
         // Determine the base URL from the request or fall back to localhost
-        const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || `http://localhost:${process.env.PORT || 3001}`;
-        const endRes = await fetch(`${baseUrl}/api/advisory/sessions/${id}/end`, { method: "POST" });
+        const endUrl = new URL(`/api/advisory/sessions/${id}/end`, _req.url);
+        const endRes = await fetch(endUrl, { method: "POST", headers: localActorInternalHeaders(endUrl) });
         if (!endRes.ok) {
           console.error("[next-agent] Failed to trigger end-session after final round:", await endRes.text());
         }

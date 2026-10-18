@@ -4,14 +4,14 @@ import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import type { AdvisorySession, FormalBoardState, FormalBoardVerdict } from "../../types/advisory.ts";
+import type { AdvisorySession, FormalBoardState, FormalBoardStateV1, FormalBoardVerdictV1 } from "../../types/advisory.ts";
 import { buildFormalArtifactManifest, resolveFormalArtifactPath } from "./formal-artifact-manifest.ts";
 
 function tempRoot() {
   return mkdtempSync(path.join(tmpdir(), "panely-formal-artifacts-"));
 }
 
-function baseState(artifactDir: string): FormalBoardState {
+function baseState(artifactDir: string): FormalBoardStateV1 {
   return {
     protocol: "advisory-board/formal@1",
     phase: "complete",
@@ -31,7 +31,7 @@ function baseState(artifactDir: string): FormalBoardState {
   };
 }
 
-function verdict(valid: boolean): FormalBoardVerdict {
+function verdict(valid: boolean): FormalBoardVerdictV1 {
   return {
     schema: "advisory-board/verdict@1",
     title: "Review",
@@ -81,7 +81,7 @@ test("formal artifact manifest exposes valid artifacts as canonical", () => {
   writeFileSync(path.join(root, "verdict.json"), "{}");
   writeFileSync(path.join(root, "round-1/a.md"), "A1");
 
-  const state = { ...baseState(artifactDir), verdict: verdict(true) };
+  const state: FormalBoardState = { ...baseState(artifactDir), verdict: verdict(true) };
   const manifest = buildFormalArtifactManifest({ session: session(state), cwd });
 
   assert.equal(manifest.status, "completed-valid");
@@ -98,7 +98,7 @@ test("formal artifact manifest exposes invalid verdicts without canonical labeli
   mkdirSync(root, { recursive: true });
   writeFileSync(path.join(root, "panely-invalid-verdict.json"), "{}");
 
-  const state = { ...baseState(artifactDir), verdict: verdict(false) };
+  const state: FormalBoardState = { ...baseState(artifactDir), verdict: verdict(false) };
   const manifest = buildFormalArtifactManifest({ session: session(state), cwd });
   const item = manifest.items.find((candidate) => candidate.id === "verdict");
 

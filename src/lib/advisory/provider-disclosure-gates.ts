@@ -76,6 +76,8 @@ export function buildSessionProviderDisclosureForRequest(body: Record<string, un
       sensitivity: disclosure.sensitivity,
       providers: disclosure.providers,
       message: disclosure.message,
+      derivedEgressPolicy: disclosure.derivedEgressPolicy,
+      providerWireBytesClaimed: disclosure.providerWireBytesClaimed,
     },
   };
 }

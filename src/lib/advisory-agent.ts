@@ -1,4 +1,5 @@
 import { generateText } from "@/lib/ai/router";
+import type { CliSpawnEnvelope } from "@/lib/ai/spawn-envelope";
 
 export interface SpawnAdvisoryAgentOptions {
   sessionId: string;
@@ -9,6 +10,9 @@ export interface SpawnAdvisoryAgentOptions {
   thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
   model?: string;
   onTextChunk?: (chunk: string) => void;
+  workingDirectory?: string;
+  onSpawnEnvelope?: (envelope: CliSpawnEnvelope) => void;
+  outputFile?: string;
 }
 
 export interface SpawnAdvisoryAgentResult {
@@ -18,7 +22,7 @@ export interface SpawnAdvisoryAgentResult {
   runId: string;
 }
 
-function buildPrompt(agentId: string, userPrompt: string) {
+export function buildAdvisoryAgentPrompt(agentId: string, userPrompt: string) {
   return `${userPrompt}
 
 Respond as ${agentId} only. Stay in character, be direct, and avoid generic filler.`;
@@ -29,14 +33,17 @@ export async function spawnAdvisoryAgent(
 ): Promise<SpawnAdvisoryAgentResult> {
   const start = Date.now();
   const output = await generateText({
-    prompt: buildPrompt(options.agentId, options.userPrompt),
+    prompt: buildAdvisoryAgentPrompt(options.agentId, options.userPrompt),
     systemPrompt: options.systemPrompt,
     modelId: options.model,
     maxTokens: options.thinkingLevel && options.thinkingLevel !== "off" ? 4096 : 2048,
     temperature: 0.7,
     thinkingLevel: options.thinkingLevel,
     timeoutMs: options.timeoutSeconds ? options.timeoutSeconds * 1000 : undefined,
+    workingDirectory: options.workingDirectory,
     onTextChunk: options.onTextChunk,
+    onSpawnEnvelope: options.onSpawnEnvelope,
+    outputFile: options.outputFile,
   });
 
   return {

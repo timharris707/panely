@@ -1,5 +1,7 @@
 "use client";
 
+import { advisoryFetch } from "@/lib/advisory-client";
+
 import { useEffect, useState } from "react";
 import {
   X,
@@ -199,7 +201,7 @@ export function AdvisorySessionDrawer({ sessionId, onClose }: AdvisorySessionDra
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/advisory/sessions/${sessionId}`)
+    advisoryFetch(`/api/advisory/sessions/${sessionId}`)
       .then(r => r.json())
       .then(data => {
         if (cancelled) return;

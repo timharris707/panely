@@ -1,4 +1,5 @@
 import { getProviderModelById } from "../ai/providers.ts";
+import { buildDerivedEgressPolicy, type DerivedEgressPolicy } from "./egress-policy.ts";
 
 export type SourceSensitivity = "public" | "unknown" | "non-public";
 export type SourceKind = "attached-file" | "local-project";
@@ -8,6 +9,8 @@ export interface ProviderDisclosure {
   requiresConsent: boolean;
   providers: string[];
   message: string;
+  derivedEgressPolicy: DerivedEgressPolicy;
+  providerWireBytesClaimed: false;
 }
 
 const PROVIDER_LABELS = {
@@ -135,6 +138,11 @@ export function buildProviderDisclosure(input: {
     sensitivity,
     requiresConsent,
     providers,
+    derivedEgressPolicy: buildDerivedEgressPolicy({
+      destinations: [...(input.planningModelIds ?? []), ...input.modelIds]
+        .map((modelId) => getProviderModelById(modelId).requestedSelector || getProviderModelById(modelId).model),
+    }),
+    providerWireBytesClaimed: false,
     message: requiresConsent
       ? hasLocalProject
         ? `This local project source is non-public. Panely will send the selected project packet through local CLIs to ${providerList}.`

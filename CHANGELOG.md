@@ -7,8 +7,16 @@ Panely follows sparse milestone releases. GitHub Releases are created from semve
 ## [Unreleased]
 
 - Keep upcoming milestone changes here until the release PR adds a versioned section below.
+
+## [v0.8.0] - 2026-07-17 - Decision Quality and Lifecycle
+
+- Added Formal Board v2 decision-quality profiles, weighted rubrics, scorecards, convergence reporting, calibrated effort estimates, and an assumption-echo checkpoint before execution.
+- Added explicit evidence states for verified, refuted, unverified, and not-verifiable claims so uncertainty remains visible in verdicts and artifacts.
+- Added immutable follow-up lifecycle records for revisions, addenda, typed amendments, fixed copies, change maps, redlines, patches, and endorsements while preserving the original decision record.
+- Added stricter local actor, session ownership, egress-consent, exact spawn-envelope, durable operation-journal, and compare-and-swap protections around provider runs and session mutation.
+- Preserved Formal Board v1 compatibility while introducing explicit version dispatch for the new formal protocol and verdict artifacts.
+- Updated GitHub Actions to Node 24-compatible releases, pinned third-party actions by commit, and strengthened rerunnable release verification.
 - Fixed release reruns to refetch and validate the remote annotated tag object after GitHub checkout dereferences it.
-- Updated checkout and Node setup actions to their Node 24-compatible v7 releases.
 
 ## [v0.7.0] - 2026-07-15 - Frontier Provider Parity
 

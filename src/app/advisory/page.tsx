@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { exportSessionAsPDF } from "@/components/AdvisoryPDFExport";
+import { advisoryFetch } from "@/lib/advisory-client";
 import { AvatarStack } from "@/components/AgentAvatar";
 import type {
   AdvisoryEvent,
@@ -55,25 +56,11 @@ import ActionItemsPanel from "@/components/advisory/ActionItemsPanel";
 import LaunchWizard from "@/components/advisory/LaunchWizard";
 import SessionComparison from "@/components/advisory/SessionComparison";
 import DeepDiveModal from "@/components/advisory/DeepDiveModal";
+import CompletedSessionActions, { type FormalArtifactManifest } from "@/components/advisory/CompletedSessionActions";
+import FormalDecisionSummary from "@/components/advisory/FormalDecisionSummary";
 
 // ─── CSS ─────────────────────────────────────────────────────────────────────
 import "@/styles/advisory.css";
-
-type FormalArtifactManifestItem = {
-  id: string;
-  label: string;
-  kind: string;
-  relativePath: string;
-  exists: boolean;
-  required: boolean;
-  canonical: boolean;
-};
-
-type FormalArtifactManifest = {
-  status: "completed-valid" | "completed-invalid" | "incomplete" | "unavailable";
-  sourcePacketHash?: string;
-  items: FormalArtifactManifestItem[];
-};
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
 
@@ -198,7 +185,7 @@ export default function AdvisoryPage() {
 
   const loadSessions = useCallback(async () => {
     try {
-      const res = await fetch("/api/advisory/sessions");
+      const res = await advisoryFetch("/api/advisory/sessions");
       const data = await res.json();
       setSessions(data.sessions || []);
     } catch (e) {
@@ -210,7 +197,7 @@ export default function AdvisoryPage() {
 
   const loadSessionEvents = useCallback(async (id: string, preserveEvents = false) => {
     try {
-      const res = await fetch(`/api/advisory/sessions/${id}`);
+      const res = await advisoryFetch(`/api/advisory/sessions/${id}`);
       const data = await res.json();
       if (data.session) {
         setActiveSession(data.session);
@@ -240,7 +227,7 @@ export default function AdvisoryPage() {
 
   const loadFormalArtifactManifest = useCallback(async (id: string) => {
     try {
-      const res = await fetch(`/api/advisory/sessions/${id}/formal-artifacts`, { cache: "no-store" });
+      const res = await advisoryFetch(`/api/advisory/sessions/${id}/formal-artifacts`, { cache: "no-store" });
       const data = await res.json();
       if (res.ok && data.manifest) {
         setFormalArtifactManifest(data.manifest);
@@ -369,7 +356,7 @@ export default function AdvisoryPage() {
           const url = lastId
             ? `/api/advisory/sessions/${activeSession.id}/events?after=${lastId}`
             : `/api/advisory/sessions/${activeSession.id}/events`;
-          const res = await fetch(url);
+          const res = await advisoryFetch(url);
           const data = await res.json();
           if (data.events && data.events.length > 0) {
             setEvents((prev) => {
@@ -467,7 +454,7 @@ export default function AdvisoryPage() {
     setMobileSidebarOpen(false);
     await loadSessionEvents(session.id);
     try {
-      const res = await fetch(`/api/advisory/sessions/${session.id}/insights`);
+      const res = await advisoryFetch(`/api/advisory/sessions/${session.id}/insights`);
       const data = await res.json();
       if (data.insights) setSessionInsights(data.insights);
     } catch { /* ignore */ }
@@ -515,7 +502,7 @@ export default function AdvisoryPage() {
     const fireFirstAgent = async (attempt = 1): Promise<void> => {
       try {
         if (sd.pacing === "manual") {
-          const res = await fetch(`/api/advisory/sessions/${session.id}/next-agent`, { method: "POST" });
+          const res = await advisoryFetch(`/api/advisory/sessions/${session.id}/next-agent`, { method: "POST" });
           const data = await res.json();
           if (!res.ok && attempt < 3) {
             await new Promise((r) => setTimeout(r, 500 * attempt));
@@ -527,7 +514,7 @@ export default function AdvisoryPage() {
             setConnectingToAI(false);
           }
         } else {
-          const res = await fetch(`/api/advisory/sessions/${session.id}/full-round`, { method: "POST" });
+          const res = await advisoryFetch(`/api/advisory/sessions/${session.id}/full-round`, { method: "POST" });
           if (!res.ok && attempt < 3) {
             await new Promise((r) => setTimeout(r, 500 * attempt));
             return fireFirstAgent(attempt + 1);
@@ -551,7 +538,7 @@ export default function AdvisoryPage() {
     setSendingMessage(true);
     setConnectingToAI(true);
     try {
-      const res = await fetch(`/api/advisory/sessions/${activeSession.id}/message`, {
+      const res = await advisoryFetch(`/api/advisory/sessions/${activeSession.id}/message`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: humanMessage }),
@@ -621,7 +608,7 @@ export default function AdvisoryPage() {
 
   const handleExportBriefMD = async () => {
     if (!activeSession) return;
-    const res = await fetch(`/api/advisory/sessions/${activeSession.id}/brief?regenerate=1`, { cache: "no-store" });
+    const res = await advisoryFetch(`/api/advisory/sessions/${activeSession.id}/brief?regenerate=1`, { cache: "no-store", localAction: true });
     const data = await res.json();
     if (!res.ok || !data.brief?.markdown) {
       console.error("Brief export error:", data);
@@ -663,7 +650,7 @@ export default function AdvisoryPage() {
     if (!activeSession || resumingFormalReview) return;
     setResumingFormalReview(true);
     try {
-      const res = await fetch(`/api/advisory/sessions/${activeSession.id}/resume`, { method: "POST" });
+      const res = await advisoryFetch(`/api/advisory/sessions/${activeSession.id}/resume`, { method: "POST" });
       if (!res.ok) throw new Error(await res.text());
       await loadSessionEvents(activeSession.id, true);
     } catch (e) {
@@ -695,7 +682,7 @@ export default function AdvisoryPage() {
       const archiveUrl = dismiss
         ? `/api/advisory/sessions/${activeSession.id}/archive?mode=dismiss`
         : `/api/advisory/sessions/${activeSession.id}/archive`;
-      const res = await fetch(archiveUrl, { method: "POST" });
+      const res = await advisoryFetch(archiveUrl, { method: "POST" });
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
       if (dismiss) {
@@ -739,7 +726,7 @@ export default function AdvisoryPage() {
     setTogglingPause(true);
     try {
       const newPaused = !isPaused;
-      await fetch(`/api/advisory/sessions/${activeSession.id}`, {
+      await advisoryFetch(`/api/advisory/sessions/${activeSession.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ paused: newPaused }),
@@ -751,7 +738,7 @@ export default function AdvisoryPage() {
         setConnectingToAI(true);
         if (sessionData?.pacing === "manual") {
           // Manual pacing: fire one agent at a time
-          const res = await fetch(`/api/advisory/sessions/${activeSession.id}/next-agent`, { method: "POST" });
+          const res = await advisoryFetch(`/api/advisory/sessions/${activeSession.id}/next-agent`, { method: "POST" });
           const data = await res.json();
           setIsGenerating(true);
           if (data.nextAgent) {
@@ -759,7 +746,7 @@ export default function AdvisoryPage() {
             setConnectingToAI(false);
           }
         } else {
-          await fetch(`/api/advisory/sessions/${activeSession.id}/full-round`, { method: "POST" });
+          await advisoryFetch(`/api/advisory/sessions/${activeSession.id}/full-round`, { method: "POST" });
           setIsGenerating(true);
         }
       }
@@ -776,7 +763,7 @@ export default function AdvisoryPage() {
     setConnectingToAI(true);
     try {
       // For manual pacing: fire one agent at a time via next-agent endpoint
-      const res = await fetch(`/api/advisory/sessions/${activeSession.id}/next-agent`, { method: "POST" });
+      const res = await advisoryFetch(`/api/advisory/sessions/${activeSession.id}/next-agent`, { method: "POST" });
       const data = await res.json();
       if (data.sessionComplete) {
         // Round limit reached — session is ending with synthesis
@@ -835,7 +822,7 @@ export default function AdvisoryPage() {
       };
       setEvents((prev) => [...prev, synthesisPlaceholder]);
       setTimeout(() => scrollToBottom(), 100);
-      await fetch(`/api/advisory/sessions/${activeSession.id}/end`, { method: "POST" });
+      await advisoryFetch(`/api/advisory/sessions/${activeSession.id}/end`, { method: "POST" });
       await loadSessionEvents(activeSession.id, true);
       await loadSessions();
       setIsGenerating(true);
@@ -852,7 +839,7 @@ export default function AdvisoryPage() {
     setRequestingFullRound(true);
     setConnectingToAI(true);
     try {
-      await fetch(`/api/advisory/sessions/${activeSession.id}/full-round`, { method: "POST" });
+      await advisoryFetch(`/api/advisory/sessions/${activeSession.id}/full-round`, { method: "POST" });
       setIsGenerating(true);
     } catch (e) {
       console.error("Full round error:", e);
@@ -865,11 +852,7 @@ export default function AdvisoryPage() {
     if (!activeSession) return;
     setContinuing(true);
     try {
-      await fetch(`/api/advisory/sessions/${activeSession.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "active", completedAt: null, outcome: null, rounds: "persistent", paused: false }),
-      });
+      await advisoryFetch(`/api/advisory/sessions/${activeSession.id}/continue`, { method: "POST" });
       setActiveSession((s) => s ? { ...s, status: "active", completedAt: undefined, outcome: undefined } : s);
       setIsGenerating(false);
       await loadSessions();
@@ -888,8 +871,8 @@ export default function AdvisoryPage() {
     try {
       // Extract insights and action items in parallel
       const [insightsRes, actionsRes] = await Promise.all([
-        fetch(`/api/advisory/sessions/${activeSession.id}/insights`, { method: "POST" }),
-        fetch(`/api/advisory/sessions/${activeSession.id}/actions`, { method: "POST" }),
+        advisoryFetch(`/api/advisory/sessions/${activeSession.id}/insights`, { method: "POST" }),
+        advisoryFetch(`/api/advisory/sessions/${activeSession.id}/actions`, { method: "POST" }),
       ]);
       const insightsData = await insightsRes.json();
       if (insightsData.insights) setSessionInsights(insightsData.insights);
@@ -906,7 +889,7 @@ export default function AdvisoryPage() {
   const handlePushActionToTask = async (action: DetailedActionItem, mode: "now" | "schedule") => {
     try {
       const priorityMap: Record<string, string> = { high: "P1", medium: "P2", low: "P3" };
-      const res = await fetch("/api/tasks", {
+      const res = await advisoryFetch("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -941,7 +924,7 @@ export default function AdvisoryPage() {
   const handleToggleActionItem = async (index: number, status: "pending" | "done") => {
     if (!activeSession) return;
     try {
-      const res = await fetch(`/api/advisory/sessions/${activeSession.id}/insights`, {
+      const res = await advisoryFetch(`/api/advisory/sessions/${activeSession.id}/insights`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ actionIndex: index, status }),
@@ -957,7 +940,7 @@ export default function AdvisoryPage() {
     if (!activeSession) return;
     try {
       setEvents((prev) => prev.filter((e) => e.type !== "error" && !e.error));
-      await fetch(`/api/advisory/sessions/${activeSession.id}/run`, { method: "POST" });
+      await advisoryFetch(`/api/advisory/sessions/${activeSession.id}/run`, { method: "POST" });
       setIsGenerating(true);
     } catch (e) {
       console.error("Retry error:", e);
@@ -970,9 +953,8 @@ export default function AdvisoryPage() {
     try {
       const eventIndex = events.findIndex((e) => e.id === eventId);
       if (eventIndex === -1) return;
-      const forkedEvents = events.slice(0, eventIndex + 1);
       const sessionData = activeSession as unknown as Record<string, unknown>;
-      const res = await fetch("/api/advisory/sessions", {
+      const res = await advisoryFetch("/api/advisory/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -993,25 +975,7 @@ export default function AdvisoryPage() {
       });
       if (!res.ok) throw new Error("Failed to create forked session");
       const data = await res.json();
-      const forkMarkerEvent: AdvisoryEvent = {
-        id: `evt_fork_${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        type: "start",
-        speaker: "System",
-        emoji: "🔀",
-        role: "supervisor",
-        text: `🔀 **Forked session.** This session was branched from "${activeSession.title || activeSession.topic}" at event ${eventIndex + 1} of ${events.length}.\n\nAll prior context has been preserved. Continue the discussion from this point.`,
-      };
-      const newEvents = [...forkedEvents, forkMarkerEvent];
-      await fetch(`/api/advisory/sessions/${data.session.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          events: newEvents,
-          forkedFrom: activeSession.id,
-          forkedAtEvent: eventId,
-        }),
-      });
+      const newEvents = data.session.events || [];
       await loadSessions();
       await handleSelectSession({ ...data.session, events: newEvents });
       setActiveView("live");
@@ -1032,7 +996,7 @@ export default function AdvisoryPage() {
   const handleLaunchDeepDive = async (topic: string, model: string) => {
     if (!deepDiveAgent) return;
     try {
-      const res = await fetch("/api/advisory/sessions", {
+      const res = await advisoryFetch("/api/advisory/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1050,7 +1014,7 @@ export default function AdvisoryPage() {
       if (!res.ok) throw new Error("Failed to create session");
       const data = await res.json();
       try {
-        await fetch(`/api/advisory/sessions/${data.session.id}/run`, { method: "POST" });
+        await advisoryFetch(`/api/advisory/sessions/${data.session.id}/run`, { method: "POST" });
       } catch (runErr) {
         console.warn("Run trigger error (non-fatal):", runErr);
       }
@@ -1076,7 +1040,7 @@ export default function AdvisoryPage() {
     const loaded: [AdvisorySession | null, AdvisorySession | null] = [null, null];
     for (let i = 0; i < 2; i++) {
       try {
-        const res = await fetch(`/api/advisory/sessions/${compareSelections[i]}`);
+        const res = await advisoryFetch(`/api/advisory/sessions/${compareSelections[i]}`);
         const data = await res.json();
         loaded[i] = data.session || null;
       } catch { /* ignore */ }
@@ -1147,26 +1111,6 @@ export default function AdvisoryPage() {
   // ── Render ────────────────────────────────────────────────────────────────
 
   const sessionData = activeSession as unknown as Record<string, unknown> | null;
-  const formalArtifactStatusLabel = formalArtifactManifest?.status === "completed-valid"
-    ? "Formal artifacts ready"
-    : formalArtifactManifest?.status === "completed-invalid"
-    ? "Invalid formal artifacts"
-    : formalArtifactManifest?.status === "incomplete"
-    ? "Formal artifacts incomplete"
-    : "Formal artifacts unavailable";
-  const formalArtifactStatusColor = formalArtifactManifest?.status === "completed-valid"
-    ? "#4ade80"
-    : formalArtifactManifest?.status === "completed-invalid"
-    ? "#facc15"
-    : "#a78bfa";
-  const formalArtifactActions = formalArtifactManifest?.items
-    .filter((item) => [
-      "final-consensus-html",
-      "verdict",
-      "run-metadata",
-      "source-packet",
-      "handoff-data",
-    ].includes(item.id)) || [];
   const formalHasRecoverableStep = Boolean(activeSession?.runSteps?.some((step) =>
     step.phase.startsWith("formal-") && (step.status === "failed" || step.status === "stale")
   ));
@@ -1898,80 +1842,22 @@ export default function AdvisoryPage() {
 
                   {/* Completed session summary */}
                   {activeSession.status === "completed" && (
-                    <div style={{ padding: "14px 24px", borderTop: "2px solid rgba(74,222,128,0.4)", backgroundColor: "rgba(74,222,128,0.05)", display: "flex", alignItems: "center", gap: "10px", flexShrink: 0, flexWrap: "wrap" }}>
-                      <CheckCircle2 size={18} color="#4ade80" />
-                      <div style={{ flex: 1, minWidth: "200px" }}>
-                        <div style={{ fontSize: "13px", fontWeight: 700, color: "#4ade80" }}>
-                          Session Complete — {activeSession.title || activeSession.topic.slice(0, 60)}
-                        </div>
-                        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>
-                          {activeSession.completedAt ? formatDate(activeSession.completedAt) : ""}
-                          {activeSession.outcome ? ` · ${activeSession.outcome.replace(/-/g, " ")}` : ""}
-                        </div>
-                      </div>
-                      <button onClick={handleContinueDiscussion} disabled={continuing} title="Reopen session for additional rounds"
-                        style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid rgba(139,92,246,0.5)", backgroundColor: continuing ? "rgba(139,92,246,0.2)" : "rgba(139,92,246,0.12)", color: "#a78bfa", cursor: continuing ? "not-allowed" : "pointer", fontSize: "11px", display: "flex", alignItems: "center", gap: "5px", fontWeight: 700, opacity: continuing ? 0.6 : 1, fontFamily: "var(--font-heading)", transition: "all 150ms ease" }}>
-                        {continuing ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
-                        Continue Discussion
-                      </button>
-                      <button onClick={handleExportMD} title="Export as Markdown file"
-                        style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid rgba(96,165,250,0.4)", backgroundColor: "rgba(96,165,250,0.1)", color: "#60a5fa", cursor: "pointer", fontSize: "11px", display: "flex", alignItems: "center", gap: "5px", fontWeight: 600 }}>
-                        <FileDown size={12} /> Export MD
-                      </button>
-                      <button onClick={handleExportBriefMD} title="Export board brief with transcript"
-                        style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid rgba(74,222,128,0.4)", backgroundColor: "rgba(74,222,128,0.1)", color: "#4ade80", cursor: "pointer", fontSize: "11px", display: "flex", alignItems: "center", gap: "5px", fontWeight: 700 }}>
-                        <FileText size={12} /> Brief MD
-                      </button>
-                      <Link href={`/brief/${activeSession.id}`} target="_blank" title="Open board brief"
-                        style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid rgba(74,222,128,0.4)", backgroundColor: "rgba(74,222,128,0.08)", color: "#4ade80", cursor: "pointer", fontSize: "11px", display: "flex", alignItems: "center", gap: "5px", fontWeight: 700, textDecoration: "none" }}>
-                        <FileText size={12} /> Open Brief
-                      </Link>
-                      {activeSession.mode === "formal-board" && formalArtifactManifest && (
-                        <div style={{ flexBasis: "100%", marginTop: "4px", padding: "10px", borderRadius: "8px", border: "1px solid rgba(167,139,250,0.24)", backgroundColor: "rgba(167,139,250,0.06)", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                          <div style={{ minWidth: "190px", flex: "1 1 220px" }}>
-                            <div style={{ color: formalArtifactStatusColor, fontSize: "11px", fontWeight: 800, letterSpacing: "0.3px", textTransform: "uppercase" }}>
-                              {formalArtifactStatusLabel}
-                            </div>
-                            <div style={{ color: "var(--text-muted)", fontSize: "10px", marginTop: "2px" }}>
-                              {formalArtifactManifest.sourcePacketHash ? `source ${formalArtifactManifest.sourcePacketHash.slice(0, 12)}` : "source pending"}
-                            </div>
-                          </div>
-                          {formalArtifactActions.map((item) => {
-                            const label = item.id === "final-consensus-html"
-                              ? "View Handoff"
-                              : item.id === "verdict"
-                              ? item.canonical ? "Export Verdict" : "Export Invalid Verdict"
-                              : item.id === "run-metadata"
-                              ? "Export Metadata"
-                              : item.id === "source-packet"
-                              ? "Export Source"
-                              : "Export Handoff Data";
-                            const download = item.id !== "final-consensus-html";
-                            return (
-                              <button
-                                key={item.id}
-                                onClick={() => openFormalArtifact(item.id, download)}
-                                disabled={!item.exists}
-                                title={item.exists ? `${label}: ${item.relativePath}` : `Missing: ${item.relativePath}`}
-                                style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid rgba(167,139,250,0.36)", backgroundColor: item.exists ? "rgba(167,139,250,0.1)" : "rgba(255,255,255,0.04)", color: item.exists ? "#c4b5fd" : "var(--text-muted)", cursor: item.exists ? "pointer" : "not-allowed", fontSize: "10px", display: "flex", alignItems: "center", gap: "5px", fontWeight: 700, opacity: item.exists ? 1 : 0.56 }}>
-                                {download ? <FileDown size={11} /> : <FileText size={11} />}
-                                {label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                      <button onClick={handleExportPDF} disabled={exportingPDF} title="Open printable artifact"
-                        style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid rgba(139,92,246,0.4)", backgroundColor: exportingPDF ? "rgba(139,92,246,0.2)" : "rgba(139,92,246,0.08)", color: "#a78bfa", cursor: exportingPDF ? "not-allowed" : "pointer", fontSize: "11px", display: "flex", alignItems: "center", gap: "5px", fontWeight: 600, opacity: exportingPDF ? 0.6 : 1 }}>
-                        {exportingPDF ? <Loader2 size={12} className="animate-spin" /> : <FileDown size={12} />}
-                        {exportingPDF ? "Opening..." : "Print / PDF"}
-                      </button>
-                      <button onClick={() => handleArchive(false)} disabled={archiving} title="Archive session to workspace memory"
-                        style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid rgba(74,222,128,0.3)", backgroundColor: "rgba(74,222,128,0.08)", color: "#4ade80", cursor: archiving ? "not-allowed" : "pointer", fontSize: "11px", display: "flex", alignItems: "center", gap: "5px", fontWeight: 600, opacity: archiving ? 0.6 : 1 }}>
-                        {archiving ? <Loader2 size={12} className="animate-spin" /> : <Archive size={12} />}
-                        {archiving ? "Archiving..." : "Archive"}
-                      </button>
-                    </div>
+                    <>
+                      <FormalDecisionSummary session={activeSession} />
+                      <CompletedSessionActions
+                        session={activeSession}
+                        manifest={formalArtifactManifest}
+                        continuing={continuing}
+                        exportingPDF={exportingPDF}
+                        archiving={archiving}
+                        onContinue={handleContinueDiscussion}
+                        onExportMarkdown={handleExportMD}
+                        onExportBrief={handleExportBriefMD}
+                        onOpenArtifact={openFormalArtifact}
+                        onExportPDF={handleExportPDF}
+                        onArchive={() => handleArchive(false)}
+                      />
+                    </>
                   )}
                 </div>{/* close events column */}
               </div>{/* close horizontal split */}

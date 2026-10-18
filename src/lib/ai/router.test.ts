@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildLocalCliCommand } from "./router.ts";
+import { buildLocalCliCommand, buildLocalCliSpawnEnvelope } from "./router.ts";
 
 test("Claude command passes normalized effort", () => {
   const command = buildLocalCliCommand(
@@ -93,4 +93,32 @@ test("Grok frontier uses isolated-safe read-only argv and omits literal alias", 
 test("Grok explicit model override remains pinned", () => {
   const command = buildLocalCliCommand({ modelId: "grok-frontier", prompt: "Review this" }, "grok", "grok-4.5");
   assert.equal(command.args[command.args.indexOf("--model") + 1], "grok-4.5");
+});
+
+test("spawn envelope is built after router and system prompt composition", () => {
+  const envelope = buildLocalCliSpawnEnvelope(
+    { modelId: "gemini-pro", prompt: "user bytes", systemPrompt: "system bytes", workingDirectory: "/tmp/panely-run" },
+    "gemini",
+    "gemini-3.5-pro",
+  );
+  assert.equal(envelope.payloadUtf8, "System instructions:\nsystem bytes\n\nUser request:\nuser bytes");
+  assert.equal(envelope.stdin, envelope.payloadUtf8);
+  assert.equal(envelope.workingDirectory, "/tmp/panely-run");
+  assert.equal(envelope.providerWireClaim, false);
+});
+
+test("per-run working directory reaches provider argv without overstating isolation", () => {
+  const codex = buildLocalCliCommand(
+    { modelId: "codex-auto", prompt: "review", workingDirectory: "/tmp/panely-frozen-run" },
+    "codex",
+    "auto",
+    { outputFile: "/tmp/last-message.txt" },
+  );
+  assert.equal(codex.args[codex.args.indexOf("--cd") + 1], "/tmp/panely-frozen-run");
+  const grok = buildLocalCliCommand(
+    { modelId: "grok-frontier", prompt: "review", workingDirectory: "/tmp/panely-frozen-run" },
+    "grok",
+    "grok-build",
+  );
+  assert.equal(grok.args[grok.args.indexOf("--cwd") + 1], "/tmp/panely-frozen-run");
 });

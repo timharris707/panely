@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdvisorySession } from "@/lib/advisory-session-store";
 import { getActiveStaleRunSteps } from "@/lib/advisory/run-ledger";
+import { sessionAccessError } from "@/lib/advisory/session-route-access";
 
 export async function GET(
   req: NextRequest,
@@ -12,6 +13,8 @@ export async function GET(
     if (!session) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
+    const accessError = sessionAccessError(session, "read");
+    if (accessError) return accessError;
     const staleRunSteps = getActiveStaleRunSteps(session.runSteps || []);
     const staleRun = staleRunSteps.length > 0;
 

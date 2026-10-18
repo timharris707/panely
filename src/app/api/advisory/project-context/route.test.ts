@@ -41,6 +41,8 @@ test("project context endpoint returns a redacted local packet", async () => {
   assert.equal(data.projectContext.referenceContext.includes(root), false);
   assert.equal(data.projectContext.referenceContext.includes("src/bug.ts"), true);
   assert.ok(data.projectContext.selectedFiles.length >= 1);
+  assert.ok(data.projectContext.sourceDocuments.length >= 1);
+  assert.ok(data.projectContext.sourceDocuments.every((document: { contentHash: string }) => /^[a-f0-9]{64}$/.test(document.contentHash)));
 });
 
 test("project context endpoint rejects missing explicit local header", async () => {

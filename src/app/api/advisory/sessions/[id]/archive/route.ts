@@ -3,6 +3,7 @@ import path from "path";
 import { sessionFileStore as fs } from "@/lib/advisory-session-store";
 import { spawnAdvisoryAgentWithRetry } from "@/lib/advisory-agent";
 import { getCurrentUser } from "@/lib/local-user";
+import { evaluateSessionAccess } from "@/lib/advisory/session-access";
 
 const DATA_DIR = path.join(process.cwd(), "data", "advisory");
 const MEMORY_FILE = path.join(DATA_DIR, "agent-memory.json");
@@ -131,9 +132,8 @@ async function archiveSession(
 
   const raw = fs.readFileSync(filePath, "utf-8");
   const session = JSON.parse(raw);
-  if (typeof session.userId === "string" && session.userId !== options.userId) {
-    return { success: false, error: "Forbidden", status: 403 };
-  }
+  const access = evaluateSessionAccess(session, options.userId, options.dismiss ? "mutate" : "egress");
+  if (!access.allowed) return { success: false, error: access.message, status: access.status };
 
   const topic = session.topic as string;
   const agents = (session.agents as string[]) || [];
